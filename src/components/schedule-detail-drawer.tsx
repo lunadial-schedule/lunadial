@@ -6,10 +6,11 @@
  */
 
 import * as React from "react"
-import { ExternalLink, Edit2, ShieldAlert, XCircle, Clock, Copy, Link as LinkIcon } from "lucide-react"
+import { Edit2, X, XCircle, Clock, Copy, Link as LinkIcon } from "lucide-react"
 
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -22,6 +23,7 @@ import { UpdateScheduleDialog } from "@/components/dashboard/update-schedule-dia
 import { VerifiedBadge } from "@/components/ui/verified-badge"
 import { PlatformBadge } from "@/components/ui/platform-badge"
 import { LiveIndicator } from "@/components/ui/live-indicator"
+import { ScheduleLiveSection } from "@/components/schedule-live-section"
 import { useLiveStatus } from "@/hooks/use-live-status"
 import { getStreamerLiveUrl } from "@/lib/platform"
 
@@ -33,19 +35,26 @@ import { ko } from "date-fns/locale"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/components/providers/auth-provider"
 
+// 동일 페이지에 ScheduleDetailDrawer가 여러 개 마운트되어도 같은 ?event 딥링크를 1개 인스턴스만 열도록 선점 관리
+const deepLinkOwnerByEventId = new Map<string, symbol>();
+
 interface ScheduleDetailDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   schedule: Schedule | null;
+  /** URL ?event= 쿼리 딥링크 자동 오픈 담당 여부 (기본값 true) */
+  enableDeepLink?: boolean;
 }
 
 export function ScheduleDetailDrawer({
   open,
   onOpenChange,
-  schedule: externalSchedule
+  schedule: externalSchedule,
+  enableDeepLink = true,
 }: ScheduleDetailDrawerProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [instanceId] = React.useState(() => Symbol("ScheduleDetailDrawer"));
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isUpdateOpen, setIsUpdateOpen] = React.useState(false);
 
@@ -82,24 +91,44 @@ export function ScheduleDetailDrawer({
     }
   }, [externalSchedule]);
 
-  // 1. 직접 URL 진입 (또는 새로고침) 처리
+  // 1. 직접 URL 진입 (또는 새로고침) 처리 — 페이지당 1개 드로어만 딥링크를 소비하도록 선점 가드 적용
   React.useEffect(() => {
+    if (!enableDeepLink || !initialEventId || open) return;
+
+    const existingOwner = deepLinkOwnerByEventId.get(initialEventId);
+    if (existingOwner && existingOwner !== instanceId) {
+      return;
+    }
+    deepLinkOwnerByEventId.set(initialEventId, instanceId);
+
     let isMounted = true;
     const checkDeepLink = async () => {
-      if (initialEventId && !open) {
-        if (!externalSchedule || externalSchedule.id !== initialEventId) {
-          const { data } = await getScheduleById(initialEventId);
-          if (data && isMounted) {
-            setInternalSchedule(data);
-            onOpenChange(true);
-          }
-        } else {
+      if (!externalSchedule || externalSchedule.id !== initialEventId) {
+        const { data } = await getScheduleById(initialEventId);
+        if (!isMounted) return;
+        if (data) {
+          setInternalSchedule(data);
           onOpenChange(true);
+        } else {
+          // 존재하지 않는 일정 ID인 경우 URL에서 ?event 쿼리 정리
+          deepLinkOwnerByEventId.delete(initialEventId);
+          const url = new URL(window.location.href);
+          if (url.searchParams.get('event') === initialEventId) {
+            url.searchParams.delete('event');
+            window.history.replaceState(null, '', url.toString());
+          }
         }
+      } else {
+        onOpenChange(true);
       }
     };
     checkDeepLink();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+      if (deepLinkOwnerByEventId.get(initialEventId) === instanceId) {
+        deepLinkOwnerByEventId.delete(initialEventId);
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Mount only
 
@@ -135,6 +164,12 @@ export function ScheduleDetailDrawer({
   // 내부 모달 컨트롤 핸들러
   const handleOpenChange = (newOpen: boolean) => {
     if (!newOpen && open) {
+      if (
+        internalSchedule?.id &&
+        deepLinkOwnerByEventId.get(internalSchedule.id) === instanceId
+      ) {
+        deepLinkOwnerByEventId.delete(internalSchedule.id);
+      }
       const url = new URL(window.location.href);
       if (url.searchParams.has('event')) {
         url.searchParams.delete('event');
@@ -196,7 +231,21 @@ export function ScheduleDetailDrawer({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-[500px] border-l p-0 flex flex-col min-h-[100dvh]">
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="w-full sm:max-w-[500px] border-l p-0 flex flex-col min-h-[100dvh]"
+      >
+        {/* 확대된 드로어 닫기 버튼 (40x40 터치 영역 + 20px 아이콘) */}
+        <SheetClose asChild>
+          <button
+            type="button"
+            aria-label="상세 창 닫기"
+            className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-50 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </SheetClose>
         
         {/* 모바일 시트 핸들 바 (작은 화면에서만 보임, 터치 무시) */}
         <div className="w-full flex justify-center pt-3 pb-1 sm:hidden shrink-0 mt-3 absolute top-0 left-0 right-0 z-50 pointer-events-none">
@@ -219,7 +268,7 @@ export function ScheduleDetailDrawer({
               {internalSchedule.status === "canceled" && <Badge variant="secondary" className="text-[11px] px-2 h-[22px] rounded-md bg-zinc-500 text-white border-0">취소됨</Badge>}
             </div>
             
-            <SheetTitle className="text-[22px] sm:text-[24px] font-bold leading-[1.3] tracking-tight text-foreground pr-6 whitespace-pre-wrap break-words">
+            <SheetTitle className="text-[22px] sm:text-[24px] font-bold leading-[1.3] tracking-tight text-foreground pr-11 whitespace-pre-wrap break-words">
               {internalSchedule.title}
             </SheetTitle>
             
@@ -244,7 +293,15 @@ export function ScheduleDetailDrawer({
           </SheetHeader>
 
           <div className="flex flex-col gap-6 pt-6 shrink-0 h-fit">
-            
+            {/* Section 0: 현재 라이브 방송 정보 (방송 중일 때 최상단 노출) */}
+            {isLive && drawerStreamer?.channel_id && (
+              <ScheduleLiveSection
+                channelId={drawerStreamer.channel_id}
+                liveHref={liveHref}
+                enabled={open}
+              />
+            )}
+
             {/* Section 1: 일정 정보 */}
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center gap-3.5 bg-muted/40 p-4 rounded-[16px] border border-border/50">
@@ -315,7 +372,7 @@ export function ScheduleDetailDrawer({
             {/* Section 3: 메모 */}
             {(internalSchedule.memo && internalSchedule.memo.trim() !== "") && (
               <div className="flex flex-col gap-2.5">
-                <div className="p-4 sm:p-5 rounded-[16px] border shadow-sm relative overflow-hidden flex flex-col gap-2">
+                <div className="p-4 sm:p-5 rounded-[16px] border border-border/80 bg-card shadow-sm relative overflow-hidden flex flex-col gap-2">
                    <p className="text-[14.5px] leading-[1.65] whitespace-pre-wrap ml-1.5 font-medium text-foreground/90 break-words">
                     {internalSchedule.memo}
                   </p>

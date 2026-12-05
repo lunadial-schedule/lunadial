@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 lg:px-8 min-h-[calc(100vh-4rem)] flex flex-col md:flex-row gap-8">
+    <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 lg:px-8 min-h-[calc(100vh-3.5rem)] lg:min-h-screen flex flex-col md:flex-row gap-8">
       {/* Sidebar */}
       <aside className="w-full md:w-64 flex flex-col gap-6 shrink-0">
         <div className="flex items-center gap-2 px-2 text-primary font-bold text-lg">

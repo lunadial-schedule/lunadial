@@ -179,6 +179,7 @@ export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
         open={isDetailOpen} 
         onOpenChange={setIsDetailOpen} 
         schedule={selectedEvent}
+        enableDeepLink={false}
       />
     </>
   );

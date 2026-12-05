@@ -31,3 +31,19 @@ export interface ChzzkLivesResponse {
   }
 }
 
+/** 일정 상세 드로어용 치지직 라이브 상세 도메인 모델 */
+export interface ChzzkLiveDetail {
+  channelId: string
+  status: "OPEN" | "CLOSE"
+  liveTitle: string
+  liveCategory: string | null
+  liveCategoryValue: string | null
+  concurrentUserCount: number
+  thumbnailUrl: string | null
+  openDate: string | null
+  tags: string[]
+  adult: boolean
+  liveUrl: string
+  fetchedAt: string
+}
+

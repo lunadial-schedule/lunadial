@@ -21,7 +21,7 @@ export function FavoritesClient({ initialFavorites }: { initialFavorites: any[] 
   }, [initialFavorites])
 
   return (
-    <PageContainer className="py-4 lg:py-4 bg-background min-h-[calc(100vh-4rem)] flex flex-col lg:flex-row gap-5 lg:gap-5 items-start pb-20 lg:pb-6">
+    <PageContainer className="py-4 lg:py-4 bg-background min-h-[calc(100vh-3.5rem)] lg:min-h-screen flex flex-col lg:flex-row gap-5 lg:gap-5 items-start pb-20 lg:pb-6">
       {/* Left Side: My Favorites */}
       <div className="flex-1 w-full min-w-0 flex flex-col gap-4">
         <Card className="border-border/50 overflow-hidden flex flex-col">

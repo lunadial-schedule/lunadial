@@ -263,9 +263,9 @@ export function CalendarClient({
   )
 
   return (
-    <PageContainer className="min-h-[calc(100vh-4rem)] bg-background lg:py-4 flex flex-col lg:flex-row gap-4 lg:gap-5 items-start pb-20 lg:pb-6">
+    <PageContainer className="min-h-[calc(100vh-3.5rem)] lg:min-h-screen bg-background lg:py-4 flex flex-col lg:flex-row gap-4 lg:gap-5 items-start pb-20 lg:pb-6">
       {/* Left Sidebar Filter — 데스크톱: sticky, 모바일: hidden */}
-      <Card className="hidden lg:flex w-full lg:w-64 flex-col shrink-0 border-border/50 h-fit lg:sticky lg:top-[80px] lg:max-h-[calc(100vh-120px)] lg:overflow-y-auto lg:rounded-[12px]">
+      <Card className="hidden lg:flex w-full lg:w-56 xl:w-64 flex-col shrink-0 border-border/50 h-fit lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:rounded-[12px]">
         <div className="p-3 md:p-3.5 flex flex-col gap-4 flex-1">
           {renderFilterContent(selectedCats, setSelectedCats)}
         </div>

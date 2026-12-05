@@ -36,7 +36,7 @@ export function SiteFooter() {
           <div className="flex flex-col items-center gap-1 md:items-start">
             <span className="flex items-baseline gap-1.5">
               <span className="text-base font-semibold text-foreground">LUNA DIAL</span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">1.0.2</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">1.0.3</span>
             </span>
             <span className="text-xs flex flex-wrap gap-x-1 items-center">
               Built with{" "}
@@ -78,13 +78,11 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        {/*
-         * [선택 구현] 비공식 서비스 고지 (치지직 연동 시 주석 해제)
-         * LUNA DIAL은 NAVER Chzzk의 공식 서비스가 아니며, NAVER Corp의 승인 또는 보증을 받지 않았습니다.
-         */}
-
-        {/* 저작권 및 기타 고지 */}
-        <div className="mt-6 flex flex-col md:flex-row items-center md:items-start justify-between text-xs md:text-left gap-4">
+        {/* 비공식 서비스 및 공개 데이터 고지 · 저작권 */}
+        <div className="mt-6 pt-5 border-t border-border/50 flex flex-col items-center md:items-start gap-2.5 text-xs text-center md:text-left">
+          <p className="leading-relaxed text-muted-foreground/85 break-keep">
+            LUNA DIAL에 표시된 모든 브랜드, 상표는 제3자의 소유이며 LUNA DIAL에선 정보 제공의 목적으로만 사용됩니다. 수집되는 정보는 누구나 자유로이 접근이 가능한 공개 데이터만을 수집합니다.
+          </p>
           <p>
             © 2026 LUNA DIAL. All rights reserved.
           </p>
