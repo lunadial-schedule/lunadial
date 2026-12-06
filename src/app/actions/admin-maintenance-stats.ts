@@ -1,32 +1,55 @@
-"use server";
+"use server"
 
-import { createAdminClient } from "@/lib/supabase/admin";
-import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin"
+import { revalidatePath } from "next/cache"
+import { SUPPORTED_PLATFORMS } from "@/config/platforms"
+import type { SupportedPlatform } from "@/types/live"
 
 export async function getMaintenanceStats() {
-  const supabase = createAdminClient();
+  const supabase = createAdminClient()
 
-  // 1. 전체 활성 스트리머 수
-  const { count: totalActiveCount } = await supabase
-    .from("streamers")
-    .select("*", { count: "exact", head: true })
-    .eq("is_active", true);
+  const [
+    totalActiveRes,
+    lastUpdatedRes,
+    ...platformCountsRes
+  ] = await Promise.all([
+    supabase
+      .from("streamers")
+      .select("*", { count: "exact", head: true })
+      .eq("is_active", true),
+    supabase
+      .from("streamers")
+      .select("updated_at")
+      .eq("source_type", "api_verified")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    ...SUPPORTED_PLATFORMS.map((platform) =>
+      supabase
+        .from("streamers")
+        .select("*", { count: "exact", head: true })
+        .eq("is_active", true)
+        .eq("platform", platform)
+    ),
+  ])
 
-  // 2. 마지막 공식 업데이트 시각
-  const { data: lastUpdatedData } = await supabase
-    .from("streamers")
-    .select("updated_at")
-    .eq("source_type", "api_verified")
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const byPlatform: Record<SupportedPlatform, number> = {
+    chzzk: 0,
+    soop: 0,
+    cime: 0,
+  }
+
+  SUPPORTED_PLATFORMS.forEach((platform, idx) => {
+    byPlatform[platform] = platformCountsRes[idx]?.count || 0
+  })
 
   return {
-    totalActive: totalActiveCount || 0,
-    lastVerifiedUpdateAt: lastUpdatedData?.updated_at || null,
-  };
+    totalActive: totalActiveRes.count || 0,
+    byPlatform,
+    lastVerifiedUpdateAt: lastUpdatedRes.data?.updated_at || null,
+  }
 }
 
 export async function revalidateAdminSystemPath() {
-  revalidatePath("/admin/system/chzzk-session");
+  revalidatePath("/admin/system/chzzk-session")
 }

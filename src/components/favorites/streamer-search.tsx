@@ -11,6 +11,12 @@ import { searchStreamers } from "@/app/actions/streamers"
 import { getMyFavorites } from "@/app/actions/favorites"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { VerifiedBadge } from "@/components/ui/verified-badge"
+import { PlatformBadge } from "@/components/ui/platform-badge"
+import {
+  PlatformFilterChips,
+  type PlatformFilterValue,
+} from "@/components/ui/platform-filter-chips"
+import { detectPlatform, getPlatformFollowerLabel } from "@/lib/platform"
 import { FavoriteButton } from "./favorite-button"
 import { Button } from "@/components/ui/button"
 
@@ -26,6 +32,8 @@ function useDebounce<T>(value: T, delay: number = 500): T {
 
 export function StreamerSearchSection({ autoFocus }: { autoFocus?: boolean }) {
   const [query, setQuery] = React.useState("")
+  const [selectedPlatform, setSelectedPlatform] =
+    React.useState<PlatformFilterValue>("all")
   const debouncedQuery = useDebounce(query, 300)
   const [results, setResults] = React.useState<any[]>([])
   const [favoriteSet, setFavoriteSet] = React.useState<Set<string>>(new Set())
@@ -55,40 +63,43 @@ export function StreamerSearchSection({ autoFocus }: { autoFocus?: boolean }) {
 
   const searchIdRef = React.useRef(0)
 
-  const performSearch = React.useCallback(async (searchQuery: string) => {
-    if (!searchQuery.trim()) {
-      setResults([])
-      setHasSearched(false)
-      return
-    }
-
-    setIsLoading(true)
-    setHasSearched(true)
-    
-    const currentSearchId = ++searchIdRef.current
-
-    try {
-      const { data } = await searchStreamers(searchQuery)
-      
-      if (currentSearchId !== searchIdRef.current) return
-
-      if (data) {
-        setResults(data)
+  const performSearch = React.useCallback(
+    async (searchQuery: string, platform: PlatformFilterValue) => {
+      if (!searchQuery.trim()) {
+        setResults([])
+        setHasSearched(false)
+        return
       }
-    } catch (e) {
-      if (currentSearchId === searchIdRef.current) {
-        console.error(e)
+
+      setIsLoading(true)
+      setHasSearched(true)
+
+      const currentSearchId = ++searchIdRef.current
+
+      try {
+        const { data } = await searchStreamers(searchQuery, platform)
+
+        if (currentSearchId !== searchIdRef.current) return
+
+        if (data) {
+          setResults(data)
+        }
+      } catch (e) {
+        if (currentSearchId === searchIdRef.current) {
+          console.error(e)
+        }
+      } finally {
+        if (currentSearchId === searchIdRef.current) {
+          setIsLoading(false)
+        }
       }
-    } finally {
-      if (currentSearchId === searchIdRef.current) {
-        setIsLoading(false)
-      }
-    }
-  }, [])
+    },
+    []
+  )
 
   React.useEffect(() => {
-    performSearch(debouncedQuery)
-  }, [debouncedQuery, performSearch])
+    performSearch(debouncedQuery, selectedPlatform)
+  }, [debouncedQuery, selectedPlatform, performSearch])
 
   const inputRef = React.useRef<HTMLInputElement>(null)
 
@@ -108,6 +119,15 @@ export function StreamerSearchSection({ autoFocus }: { autoFocus?: boolean }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           className="pl-9 h-11"
+        />
+      </div>
+
+      <div className="py-1.5">
+        <PlatformFilterChips
+          value={selectedPlatform}
+          onChange={setSelectedPlatform}
+          size="sm"
+          widthMode="full"
         />
       </div>
 
@@ -142,14 +162,32 @@ export function StreamerSearchSection({ autoFocus }: { autoFocus?: boolean }) {
                   </Avatar>
                   <div className="flex flex-col min-w-0 pr-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-sm">{streamer.name}</span>
+                      <PlatformBadge
+                        platform={streamer.platform}
+                        channelUrl={streamer.channel_url}
+                        channelId={streamer.channel_id}
+                        channelHandle={streamer.channel_handle}
+                        size={15}
+                      />
+                      <span className="font-semibold text-sm truncate">{streamer.name}</span>
                       {streamer.verified_mark && (
-                        <VerifiedBadge type={streamer.verified_mark_type} size={14} />
+                        <VerifiedBadge
+                          platform={streamer.platform}
+                          type={streamer.verified_mark_type}
+                          size={14}
+                        />
                       )}
                     </div>
                     {streamer.follower_count !== null && (
                       <span className="text-[10px] sm:text-[11px] text-muted-foreground truncate w-full block">
-                        팔로워 {streamer.follower_count.toLocaleString()}
+                        {getPlatformFollowerLabel(
+                          detectPlatform(
+                            streamer.channel_url,
+                            streamer.channel_id,
+                            streamer.platform
+                          )
+                        )}{" "}
+                        {streamer.follower_count.toLocaleString()}
                       </span>
                     )}
                   </div>

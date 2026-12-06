@@ -1,0 +1,16 @@
+import { NextResponse } from "next/server"
+import { isSupportedPlatform } from "@/config/platforms"
+import { handleOAuthDisconnect } from "@/lib/server/oauth/handlers"
+
+export const dynamic = "force-dynamic"
+
+export async function POST(
+  _req: Request,
+  context: { params: Promise<{ provider: string }> }
+) {
+  const { provider } = await context.params
+  if (!isSupportedPlatform(provider)) {
+    return NextResponse.json({ error: "지원하지 않는 연동 플랫폼입니다." }, { status: 404 })
+  }
+  return handleOAuthDisconnect(provider)
+}

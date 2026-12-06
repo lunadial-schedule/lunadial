@@ -32,11 +32,13 @@ const getCachedMyFavoritesData = unstable_cache(
         created_at,
         streamers (
           id,
+          platform,
           name,
           image_url,
           verified_mark,
           verified_mark_type,
           channel_id,
+          channel_handle,
           channel_url
         )
       `)

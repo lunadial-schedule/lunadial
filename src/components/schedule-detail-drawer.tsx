@@ -25,7 +25,7 @@ import { PlatformBadge } from "@/components/ui/platform-badge"
 import { LiveIndicator } from "@/components/ui/live-indicator"
 import { ScheduleLiveSection } from "@/components/schedule-live-section"
 import { useLiveStatus } from "@/hooks/use-live-status"
-import { getStreamerLiveUrl } from "@/lib/platform"
+import { detectPlatform, getStreamerLiveUrl } from "@/lib/platform"
 
 import type { Schedule} from "@/app/actions/schedules";
 import { deleteSchedule, getScheduleById } from "@/app/actions/schedules"
@@ -65,20 +65,44 @@ export function ScheduleDetailDrawer({
 
   const drawerStreamer = (internalSchedule as any)?.streamers as
     | {
+        platform?: string | null;
         image_url?: string | null;
         verified_mark?: boolean | null;
         verified_mark_type?: string | null;
         channel_id?: string | null;
+        channel_handle?: string | null;
         channel_url?: string | null;
       }
     | undefined;
-  const drawerChannelIds = React.useMemo(
-    () => (drawerStreamer?.channel_id ? [drawerStreamer.channel_id] : []),
-    [drawerStreamer?.channel_id]
+  const drawerPlatform = detectPlatform(
+    drawerStreamer?.channel_url,
+    drawerStreamer?.channel_id,
+    drawerStreamer?.platform
   );
-  const { isChannelLive } = useLiveStatus(drawerChannelIds, open && drawerChannelIds.length > 0);
-  const isLive = isChannelLive(drawerStreamer?.channel_id);
-  const liveHref = getStreamerLiveUrl(drawerStreamer?.channel_url, drawerStreamer?.channel_id);
+  const drawerLiveTargets = React.useMemo(
+    () =>
+      drawerStreamer?.channel_id
+        ? [
+            {
+              platform: drawerPlatform,
+              channelId: drawerStreamer.channel_id,
+              channelHandle: drawerStreamer.channel_handle,
+            },
+          ]
+        : [],
+    [drawerPlatform, drawerStreamer?.channel_id, drawerStreamer?.channel_handle]
+  );
+  const { isChannelLive } = useLiveStatus(
+    drawerLiveTargets,
+    open && drawerLiveTargets.length > 0
+  );
+  const isLive = isChannelLive(drawerStreamer?.channel_id, drawerPlatform);
+  const liveHref = getStreamerLiveUrl(
+    drawerStreamer?.channel_url,
+    drawerStreamer?.channel_id,
+    drawerPlatform,
+    drawerStreamer?.channel_handle
+  );
 
   // 외부 schedule prop 연동 — HomeSchedule(최소 필드)로 즉시 표시 후, 상세 데이터 fetch
   React.useEffect(() => {
@@ -280,11 +304,17 @@ export function ScheduleDetailDrawer({
               <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <span className="font-bold text-[15px] text-foreground/90">{internalSchedule.streamer}</span>
                 {drawerStreamer?.verified_mark && (
-                  <VerifiedBadge type={drawerStreamer.verified_mark_type} size={14} />
+                  <VerifiedBadge
+                    platform={drawerPlatform}
+                    type={drawerStreamer.verified_mark_type}
+                    size={14}
+                  />
                 )}
                 <PlatformBadge
+                  platform={drawerPlatform}
                   channelUrl={drawerStreamer?.channel_url}
                   channelId={drawerStreamer?.channel_id}
+                  channelHandle={drawerStreamer?.channel_handle}
                   size={18}
                 />
                 {isLive && <LiveIndicator variant="badge" href={liveHref} />}
@@ -296,7 +326,9 @@ export function ScheduleDetailDrawer({
             {/* Section 0: 현재 라이브 방송 정보 (방송 중일 때 최상단 노출) */}
             {isLive && drawerStreamer?.channel_id && (
               <ScheduleLiveSection
+                platform={drawerPlatform}
                 channelId={drawerStreamer.channel_id}
+                channelHandle={drawerStreamer.channel_handle}
                 liveHref={liveHref}
                 enabled={open}
               />

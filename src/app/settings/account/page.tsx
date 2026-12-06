@@ -3,7 +3,7 @@
 /**
  * 계정 설정 페이지
  *
- * 즐겨찾기 현황, 치지직 계정 연동/해제, 계정 삭제를 관리한다.
+ * 즐겨찾기 현황, 멀티 플랫폼(치지직·SOOP·씨미) 계정 연동/해제, 계정 삭제를 관리한다.
  */
 import { PageContainer } from "@/components/layout/page-container"
 import { Button } from "@/components/ui/button"
@@ -11,26 +11,58 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { createClient } from "@/lib/supabase/client"
-import { useEffect, useState, useMemo } from "react"
+import { useEffect, useState, useMemo, useCallback } from "react"
 import { toast } from "sonner"
 import { Star, ArrowRight } from "lucide-react"
 import Link from "next/link"
 import { getMyFavorites } from "@/app/actions/favorites"
-import { ChzzkConnectCard } from "@/components/mypage/chzzk-connect-card"
+import {
+  PlatformConnectCard,
+  type ConnectedPlatformAccount,
+} from "@/components/mypage/platform-connect-card"
 import { DeleteAccountSection } from "@/components/mypage/delete-account-section"
 import { useAuth } from "@/components/providers/auth-provider"
-import { ENABLE_CHZZK_CONNECT } from "@/config/env"
+import {
+  ENABLE_CHZZK_CONNECT,
+  ENABLE_CIME_CONNECT,
+  ENABLE_SOOP_CONNECT,
+} from "@/config/env"
+import { isSupportedPlatform, PLATFORM_POLICIES } from "@/config/platforms"
+import type { SupportedPlatform } from "@/types/live"
 
-/** 즐겨찾기 최대 한도 — config 상수와 동기화 */
 const MAX_FAVORITES = 100
 
+const ENABLED_CONNECT_PLATFORMS: SupportedPlatform[] = [
+  ...(ENABLE_CHZZK_CONNECT ? (["chzzk"] as const) : []),
+  ...(ENABLE_SOOP_CONNECT ? (["soop"] as const) : []),
+  ...(ENABLE_CIME_CONNECT ? (["cime"] as const) : []),
+]
+
 export default function AccountSettingsPage() {
-  const { user, isLoading: isAuthLoading } = useAuth()
+  const { user } = useAuth()
   const supabase = useMemo(() => createClient(), [])
-  
+
   const [favorites, setFavorites] = useState<any[]>([])
   const [favoritesCount, setFavoritesCount] = useState(0)
-  const [chzzkAccount, setChzzkAccount] = useState<any | null>(null)
+  const [connectedMap, setConnectedMap] = useState<
+    Partial<Record<SupportedPlatform, ConnectedPlatformAccount>>
+  >({})
+
+  const loadConnectedAccounts = useCallback(async () => {
+    if (!user) return
+    const { data } = await supabase
+      .from("connected_accounts")
+      .select("id, provider, provider_user_id, provider_username")
+      .eq("user_id", user.id)
+
+    const nextMap: Partial<Record<SupportedPlatform, ConnectedPlatformAccount>> = {}
+    for (const row of data || []) {
+      if (isSupportedPlatform(row.provider)) {
+        nextMap[row.provider] = row
+      }
+    }
+    setConnectedMap(nextMap)
+  }, [supabase, user])
 
   useEffect(() => {
     if (!user) return
@@ -42,16 +74,7 @@ export default function AccountSettingsPage() {
           setFavorites(favs)
           setFavoritesCount(favs.length)
         }
-
-        const { data: chzzkData } = await supabase
-          .from("connected_accounts")
-          .select("*")
-          .eq("user_id", user.id)
-          .eq("provider", "chzzk")
-          .maybeSingle()
-        if (chzzkData) {
-          setChzzkAccount(chzzkData)
-        }
+        await loadConnectedAccounts()
       } catch (error) {
         console.error("Failed to load account info:", error)
       }
@@ -59,23 +82,48 @@ export default function AccountSettingsPage() {
 
     loadAccountInfo()
 
-    // OAuth 결과 처리
+    // OAuth 콜백 결과 토스트 처리 (신규 공통 파라미터 + 레거시 chzzk_* 하위 호환)
     if (typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search)
-      if (sp.get('chzzk_success')) {
-        toast.success("치지직 계정 연동이 완료되었습니다.")
-        window.history.replaceState({}, '', window.location.pathname)
-      }
-      const err = sp.get('chzzk_error')
-      const details = sp.get('details')
-      if (err) {
-        if (err === 'already_linked') toast.error("이미 다른 계정에 연동된 치지직 계정입니다.")
-        else if (err === 'canceled') toast.error("치지직 연동이 취소되었습니다.")
-        else toast.error(`치지직 연동 중 오류가 발생했습니다. ${details ? `(${details})` : ''}`)
-        window.history.replaceState({}, '', window.location.pathname)
+
+      const oauthProvider = sp.get("oauth_provider")
+      const oauthStatus = sp.get("oauth_status")
+      const oauthReason = sp.get("oauth_reason")
+
+      if (oauthProvider && oauthStatus && isSupportedPlatform(oauthProvider)) {
+        const label = PLATFORM_POLICIES[oauthProvider].label
+        if (oauthStatus === "success") {
+          toast.success(`${label} 계정 연동이 완료되었습니다.`)
+        } else if (oauthReason === "already_linked") {
+          toast.error(`이미 다른 계정에 연동된 ${label} 계정입니다.`)
+        } else if (oauthReason === "canceled") {
+          toast.error(`${label} 연동이 취소되었습니다.`)
+        } else {
+          toast.error(`${label} 연동 중 오류가 발생했습니다.`)
+        }
+        window.history.replaceState({}, "", window.location.pathname)
+      } else {
+        if (sp.get("chzzk_success")) {
+          toast.success("치지직 계정 연동이 완료되었습니다.")
+          window.history.replaceState({}, "", window.location.pathname)
+        }
+        const err = sp.get("chzzk_error")
+        const details = sp.get("details")
+        if (err) {
+          if (err === "already_linked") {
+            toast.error("이미 다른 계정에 연동된 치지직 계정입니다.")
+          } else if (err === "canceled") {
+            toast.error("치지직 연동이 취소되었습니다.")
+          } else {
+            toast.error(
+              `치지직 연동 중 오류가 발생했습니다. ${details ? `(${details})` : ""}`
+            )
+          }
+          window.history.replaceState({}, "", window.location.pathname)
+        }
       }
     }
-  }, [supabase])
+  }, [user, loadConnectedAccounts])
 
   return (
     <PageContainer className="py-8 max-w-2xl mx-auto">
@@ -101,24 +149,36 @@ export default function AccountSettingsPage() {
               </span>
             </div>
             <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-primary" 
-                style={{ width: `${Math.min((favoritesCount / MAX_FAVORITES) * 100, 100)}%` }} 
+              <div
+                className="h-full bg-primary"
+                style={{
+                  width: `${Math.min((favoritesCount / MAX_FAVORITES) * 100, 100)}%`,
+                }}
               />
             </div>
-            
+
             {favoritesCount > 0 && (
               <div className="pt-2">
                 <div className="flex flex-wrap gap-2">
                   {favorites.slice(0, 10).map((fav) => {
-                    const streamer = fav.streamers;
+                    const streamer = fav.streamers
                     return (
-                      <div key={fav.id} className="flex items-center gap-1.5 bg-muted/50 px-2 py-1.5 rounded-md border text-sm">
+                      <div
+                        key={fav.id}
+                        className="flex items-center gap-1.5 bg-muted/50 px-2 py-1.5 rounded-md border text-sm"
+                      >
                         <Avatar className="h-5 w-5">
-                          <AvatarImage src={streamer?.image_url || undefined} alt={streamer?.name} />
-                          <AvatarFallback className="text-[10px]">{streamer?.name?.[0]}</AvatarFallback>
+                          <AvatarImage
+                            src={streamer?.image_url || undefined}
+                            alt={streamer?.name}
+                          />
+                          <AvatarFallback className="text-[10px]">
+                            {streamer?.name?.[0]}
+                          </AvatarFallback>
                         </Avatar>
-                        <span className="truncate max-w-[80px] font-medium">{streamer?.name}</span>
+                        <span className="truncate max-w-[80px] font-medium">
+                          {streamer?.name}
+                        </span>
                       </div>
                     )
                   })}
@@ -129,7 +189,12 @@ export default function AccountSettingsPage() {
                   )}
                 </div>
                 <div className="mt-3 flex justify-end">
-                  <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground hover:text-foreground" asChild>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-muted-foreground hover:text-foreground"
+                    asChild
+                  >
                     <Link href="/favorites">
                       전체 목록 관리 <ArrowRight className="ml-1 h-3 w-3" />
                     </Link>
@@ -140,24 +205,18 @@ export default function AccountSettingsPage() {
           </CardContent>
         </Card>
 
-        {ENABLE_CHZZK_CONNECT && user && (
-          <ChzzkConnectCard 
-            initialAccount={chzzkAccount} 
-            onAccountChange={() => {
-              supabase
-                .from("connected_accounts")
-                .select("*")
-                .eq("user_id", user.id)
-                .eq("provider", "chzzk")
-                .maybeSingle()
-                .then(({ data }) => setChzzkAccount(data || null))
-            }}
-          />
-        )}
+        {/* 멀티 플랫폼 계정 연동 카드 (Feature Flag로 플랫폼별 제어) */}
+        {user &&
+          ENABLED_CONNECT_PLATFORMS.map((platform) => (
+            <PlatformConnectCard
+              key={platform}
+              platform={platform}
+              initialAccount={connectedMap[platform] ?? null}
+              onAccountChange={loadConnectedAccounts}
+            />
+          ))}
 
-        {user && (
-          <DeleteAccountSection />
-        )}
+        {user && <DeleteAccountSection />}
       </div>
     </PageContainer>
   )

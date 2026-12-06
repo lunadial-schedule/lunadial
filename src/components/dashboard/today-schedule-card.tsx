@@ -25,8 +25,14 @@ import { ScheduleDetailDrawer } from "@/components/schedule-detail-drawer";
 import { CreateScheduleDialog } from "@/components/dashboard/create-schedule-dialog";
 import { CATEGORY_LIST } from "@/config/categories";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { PlatformBadge } from "@/components/ui/platform-badge";
+import {
+  PlatformFilterChips,
+  type PlatformFilterValue,
+} from "@/components/ui/platform-filter-chips";
 import { LiveIndicator } from "@/components/ui/live-indicator";
 import { useLiveStatus } from "@/hooks/use-live-status";
+import { detectPlatform } from "@/lib/platform";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/providers/auth-provider";
 import type { Schedule } from "@/app/actions/schedules";
@@ -47,6 +53,7 @@ export function TodayScheduleCard({
   const [isDetailOpen, setIsDetailOpen] = React.useState(false);
   const [selectedEvent, setSelectedEvent] = React.useState<Schedule | null>(null);
   const [isFavoritesOnly, setIsFavoritesOnly] = React.useState(false);
+  const [selectedPlatform, setSelectedPlatform] = React.useState<PlatformFilterValue>("all");
   const [favoriteStreamerIds, setFavoriteStreamerIds] = React.useState<string[]>([]);
 
   // 초기 날짜(오늘) 기준인지 추적 — 서버 데이터를 그대로 사용할지 판단
@@ -59,11 +66,20 @@ export function TodayScheduleCard({
     addDays(currentDate, 1)
   ], [currentDate]);
 
-  const visibleChannelIds = React.useMemo(
-    () => events.map((e) => e.streamers?.channel_id),
+  const visibleLiveTargets = React.useMemo(
+    () =>
+      events.map((e) => ({
+        platform: detectPlatform(
+          e.streamers?.channel_url,
+          e.streamers?.channel_id,
+          e.streamers?.platform
+        ),
+        channelId: e.streamers?.channel_id,
+        channelHandle: e.streamers?.channel_handle,
+      })),
     [events]
   );
-  const { isChannelLive } = useLiveStatus(visibleChannelIds);
+  const { isChannelLive } = useLiveStatus(visibleLiveTargets);
 
   const goNext = () => { initialDateRef.current = false; setCurrentDate(prev => addDays(prev, 1)); };
   const goPrev = () => { initialDateRef.current = false; setCurrentDate(prev => addDays(prev, -1)); };
@@ -182,6 +198,14 @@ export function TodayScheduleCard({
     return events.filter(e => {
       if (!isSameDay(parseISO(e.start_time), day)) return false;
       if (isFavoritesOnly && (!e.streamer_id || !favoriteStreamerIds.includes(e.streamer_id))) return false;
+      if (selectedPlatform !== "all") {
+        const eventPlatform = detectPlatform(
+          e.streamers?.channel_url,
+          e.streamers?.channel_id,
+          e.streamers?.platform
+        );
+        if (eventPlatform !== selectedPlatform) return false;
+      }
       return true;
     });
   };
@@ -207,41 +231,52 @@ export function TodayScheduleCard({
   return (
     <>
       <Card className="flex flex-col border-border/50 bg-card overflow-hidden h-[700px] lg:h-[1484px]">
-        {/* Header & Controls */}
-        <CardHeader className="h-9 px-3 py-1.5 flex flex-row items-center justify-between border-b shrink-0">
-          <CardTitle className="text-[18px] font-bold flex items-center gap-1.5 m-0 p-0 relative">
-            <CalendarIcon className="h-4 w-4 text-primary" />
-            오늘의 일정
-          </CardTitle>
-          <div className="flex items-center gap-1.5 md:gap-2">
-            <div className="flex items-center mr-1">
-              <Checkbox 
-                id="favorites-only-today" 
-                checked={isFavoritesOnly}
-                onCheckedChange={handleFavoritesFilterChange}
-                className="hidden peer"
-              />
-              <Label htmlFor="favorites-only-today" className="flex items-center justify-center cursor-pointer select-none">
-                <div className={cn(
-                  "flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors",
-                  isFavoritesOnly ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground hover:bg-muted"
-                )}>
-                  <span className="text-[15px]">★</span>
-                  <span className="hidden sm:inline">즐겨찾기</span>
+        {/* Header & Controls (단일 헤더 통합: 모바일 2행 전체 너비 / 데스크톱 1행 우측 배치) */}
+        <CardHeader className="px-3 py-2 sm:h-10 sm:py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b shrink-0 space-y-0">
+          <div className="flex items-center justify-between gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+            <CardTitle className="text-[18px] font-bold flex items-center gap-1.5 m-0 p-0 relative whitespace-nowrap">
+              <CalendarIcon className="h-4 w-4 text-primary" />
+              오늘의 일정
+            </CardTitle>
+            <div className="flex items-center gap-1.5 md:gap-2">
+              <div className="flex items-center">
+                <Checkbox 
+                  id="favorites-only-today" 
+                  checked={isFavoritesOnly}
+                  onCheckedChange={handleFavoritesFilterChange}
+                  className="hidden peer"
+                />
+                <Label htmlFor="favorites-only-today" className="flex items-center justify-center cursor-pointer select-none">
+                  <div className={cn(
+                    "flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors",
+                    isFavoritesOnly ? "text-amber-500 bg-amber-500/10" : "text-muted-foreground hover:bg-muted"
+                  )}>
+                    <span className="text-[15px]">★</span>
+                    <span className="hidden sm:inline">즐겨찾기</span>
+                  </div>
+                </Label>
+              </div>
+              <div className="flex items-center gap-1.5 border-l border-border/60 pl-2">
+                <Button variant="ghost" size="sm" onClick={goToday} className="h-7 px-2 text-xs font-semibold text-foreground/70 hover:text-foreground rounded-md tracking-tight">오늘</Button>
+                <div className="flex items-center bg-muted/40 rounded-md p-0.5">
+                  <Button variant="ghost" size="icon" className="h-6 w-6 rounded-sm text-foreground/80 hover:text-foreground" onClick={goPrev}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-6 w-6 rounded-sm text-foreground/80 hover:text-foreground" onClick={goNext}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
                 </div>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 border-l border-border/60 pl-2 ml-1">
-              <Button variant="ghost" size="sm" onClick={goToday} className="h-7 px-2 text-xs font-semibold text-foreground/70 hover:text-foreground rounded-md tracking-tight">오늘</Button>
-              <div className="flex items-center bg-muted/40 rounded-md p-0.5">
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-sm text-foreground/80 hover:text-foreground" onClick={goPrev}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-sm text-foreground/80 hover:text-foreground" onClick={goNext}>
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
               </div>
             </div>
+          </div>
+
+          <div className="w-full sm:w-auto sm:flex sm:items-center sm:border-l sm:border-border/60 sm:pl-2">
+            <PlatformFilterChips
+              value={selectedPlatform}
+              onChange={setSelectedPlatform}
+              size="sm"
+              widthMode="mobile-full"
+            />
           </div>
         </CardHeader>
 
@@ -344,17 +379,35 @@ export function TodayScheduleCard({
                                   "flex-1 min-w-0 text-sm font-semibold group-hover:text-primary transition-colors leading-snug flex items-center gap-1",
                                   isUpNext && "text-foreground"
                                 )}>
+                                  <PlatformBadge
+                                    platform={event.streamers?.platform}
+                                    channelUrl={event.streamers?.channel_url}
+                                    channelId={event.streamers?.channel_id}
+                                    asLink={false}
+                                    size={14}
+                                  />
                                   <span className="truncate">{event.streamer}</span>
                                   {event.streamers?.verified_mark && (
-                                    <VerifiedBadge type={event.streamers.verified_mark_type} size={14} />
+                                    <VerifiedBadge
+                                      platform={event.streamers.platform}
+                                      type={event.streamers.verified_mark_type}
+                                      size={14}
+                                    />
                                   )}
-                                  {isChannelLive(event.streamers?.channel_id) && (
+                                  {isChannelLive(
+                                    event.streamers?.channel_id,
+                                    detectPlatform(
+                                      event.streamers?.channel_url,
+                                      event.streamers?.channel_id,
+                                      event.streamers?.platform
+                                    )
+                                  ) && (
                                     <LiveIndicator variant="dot" className="ml-0.5" />
                                   )}
                                 </div>
                                 <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
                                   {isUpNext && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded-sm font-semibold tracking-tight bg-amber-100/50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
+                                    <span className="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-sm font-semibold tracking-tight bg-amber-100/50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
                                       곧 시작
                                     </span>
                                   )}

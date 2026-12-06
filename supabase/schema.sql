@@ -36,9 +36,13 @@ create trigger on_auth_user_created
 -- 2. Streamers table
 create table public.streamers (
   id uuid default uuid_generate_v4() primary key,
-  channel_id text unique, -- Chzzk Channel ID (nullable for MVP manual additions)
+  platform text not null default 'chzzk' check (platform in ('chzzk', 'soop', 'cime')),
+  channel_id text, -- Platform Channel ID (nullable for MVP manual additions)
+  channel_handle text, -- Platform Channel Handle/Slug (e.g. Cime @handle)
   name text not null,
   normalized_name text not null,
+  aliases text[] default '{}'::text[],
+  normalized_aliases text[] default '{}'::text[],
   channel_url text,
   image_url text,
   follower_count integer,
@@ -47,7 +51,8 @@ create table public.streamers (
   source_type text default 'manual',
   is_active boolean default true,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique (platform, channel_id)
 );
 
 alter table public.streamers enable row level security;

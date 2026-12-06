@@ -406,6 +406,8 @@ export type Database = {
       }
       streamers: {
         Row: {
+          aliases: string[] | null
+          channel_handle: string | null
           channel_id: string | null
           channel_url: string | null
           created_at: string
@@ -414,13 +416,17 @@ export type Database = {
           image_url: string | null
           is_active: boolean
           name: string
+          normalized_aliases: string[] | null
           normalized_name: string
+          platform: string
           source_type: string
           updated_at: string
           verified_mark: boolean
           verified_mark_type: string | null
         }
         Insert: {
+          aliases?: string[] | null
+          channel_handle?: string | null
           channel_id?: string | null
           channel_url?: string | null
           created_at?: string
@@ -429,13 +435,17 @@ export type Database = {
           image_url?: string | null
           is_active?: boolean
           name: string
+          normalized_aliases?: string[] | null
           normalized_name: string
+          platform?: string
           source_type?: string
           updated_at?: string
           verified_mark?: boolean
           verified_mark_type?: string | null
         }
         Update: {
+          aliases?: string[] | null
+          channel_handle?: string | null
           channel_id?: string | null
           channel_url?: string | null
           created_at?: string
@@ -444,7 +454,9 @@ export type Database = {
           image_url?: string | null
           is_active?: boolean
           name?: string
+          normalized_aliases?: string[] | null
           normalized_name?: string
+          platform?: string
           source_type?: string
           updated_at?: string
           verified_mark?: boolean

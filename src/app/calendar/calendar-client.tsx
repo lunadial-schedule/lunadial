@@ -15,8 +15,14 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { CreateScheduleDialog } from "@/components/dashboard/create-schedule-dialog"
 import { useAuth } from "@/components/providers/auth-provider"
 import { VerifiedBadge } from "@/components/ui/verified-badge"
+import { PlatformBadge } from "@/components/ui/platform-badge"
+import {
+  PlatformFilterChips,
+  type PlatformFilterValue,
+} from "@/components/ui/platform-filter-chips"
 import { LiveIndicator } from "@/components/ui/live-indicator"
 import { useLiveStatus } from "@/hooks/use-live-status"
+import { detectPlatform } from "@/lib/platform"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { useIsOverlayOpen } from "@/hooks/use-is-overlay-open"
 import {
@@ -66,10 +72,12 @@ export function CalendarClient({
 
   const q = searchParams.get('q') || ''
   const [selectedCats, setSelectedCats] = React.useState<string[]>(CATEGORY_LIST.map(c => c.id))
+  const [selectedPlatform, setSelectedPlatform] = React.useState<PlatformFilterValue>("all")
 
   // 모바일 필터 시트 상태
   const [isFilterSheetOpen, setIsFilterSheetOpen] = React.useState(false)
   const [tempSelectedCats, setTempSelectedCats] = React.useState<string[]>(selectedCats)
+  const [tempSelectedPlatform, setTempSelectedPlatform] = React.useState<PlatformFilterValue>("all")
 
   const [isDetailOpen, setIsDetailOpen] = React.useState(false)
   const [selectedEvent, setSelectedEvent] = React.useState<Schedule | null>(null)
@@ -77,11 +85,22 @@ export function CalendarClient({
   const [isCreateDialogOpen, setIsCreateDialogOpen] = React.useState(false)
   const isOverlayOpen = useIsOverlayOpen()
 
-  const dayChannelIds = React.useMemo(
-    () => (initialView === "day" ? events.map((e) => e.streamers?.channel_id) : []),
+  const dayLiveTargets = React.useMemo(
+    () =>
+      initialView === "day"
+        ? events.map((e) => ({
+            platform: detectPlatform(
+              e.streamers?.channel_url,
+              e.streamers?.channel_id,
+              e.streamers?.platform
+            ),
+            channelId: e.streamers?.channel_id,
+            channelHandle: e.streamers?.channel_handle,
+          }))
+        : [],
     [events, initialView]
   )
-  const { isChannelLive } = useLiveStatus(dayChannelIds, initialView === "day")
+  const { isChannelLive } = useLiveStatus(dayLiveTargets, initialView === "day")
 
   const handleEventClick = (event: HomeSchedule) => {
     setSelectedEvent(event as unknown as Schedule)
@@ -132,6 +151,14 @@ export function CalendarClient({
     return events.filter((e: HomeSchedule) => {
       if (!isSameDay(parseISO(e.start_time), targetDate)) return false;
       if (!e.categories || !e.categories.some((cat: string) => selectedCats.includes(cat))) return false;
+      if (selectedPlatform !== "all") {
+        const eventPlatform = detectPlatform(
+          e.streamers?.channel_url,
+          e.streamers?.channel_id,
+          e.streamers?.platform
+        ) || "chzzk";
+        if (eventPlatform !== selectedPlatform) return false;
+      }
       if (q && !e.title.toLowerCase().includes(q.toLowerCase()) && !e.streamer.toLowerCase().includes(q.toLowerCase())) return false;
       if (initialScope === 'favorites' && (!e.streamer_id || !favoriteStreamerIds.includes(e.streamer_id))) return false;
       return true;
@@ -176,6 +203,7 @@ export function CalendarClient({
   // 모바일 필터 시트 열기 — history 상태 연동으로 뒤로가기 시 시트 닫기 지원
   const openFilterSheet = () => {
     setTempSelectedCats([...selectedCats])
+    setTempSelectedPlatform(selectedPlatform)
     setIsFilterSheetOpen(true)
     // Sheet 오픈 시 히스토리 스택에 상태 추가
     window.history.pushState({ filterSheetOpen: true }, '')
@@ -206,26 +234,43 @@ export function CalendarClient({
   // 모바일 필터 적용
   const applyMobileFilter = () => {
     setSelectedCats(tempSelectedCats)
+    setSelectedPlatform(tempSelectedPlatform)
     setIsFilterSheetOpen(false)
   }
 
   // 모바일 필터 초기화
   const resetMobileFilter = () => {
     setTempSelectedCats(CATEGORY_LIST.map(c => c.id))
+    setTempSelectedPlatform("all")
   }
 
   const activeFilterCount = selectedCats.length
   const totalFilterCount = CATEGORY_LIST.length
-  const isAllSelected = activeFilterCount === totalFilterCount
+  const isAllSelected = activeFilterCount === totalFilterCount && selectedPlatform === "all"
 
   // 공통 필터 UI 렌더링 함수
-  const renderFilterContent = (cats: string[], setCats: React.Dispatch<React.SetStateAction<string[]>>, isMobile = false) => (
+  const renderFilterContent = (
+    cats: string[],
+    setCats: React.Dispatch<React.SetStateAction<string[]>>,
+    platformVal: PlatformFilterValue,
+    setPlatformVal: React.Dispatch<React.SetStateAction<PlatformFilterValue>>,
+    isMobile = false
+  ) => (
     <>
       <div>
         <div className={cn("flex bg-muted/60 p-1 rounded-lg", isMobile && "mb-4")}>
           <Button variant="ghost" size="sm" className={`flex-1 text-[11px] sm:text-xs h-7 sm:h-8 ${initialScope === 'all' ? 'bg-foreground shadow-sm text-background font-bold hover:bg-foreground/90 hover:text-background' : 'text-muted-foreground hover:text-foreground/80'}`} onClick={() => updateUrlParam('scope', 'all')}>전체</Button>
           <Button variant="ghost" size="sm" className={`flex-1 text-[11px] sm:text-xs h-7 sm:h-8 ${initialScope === 'favorites' ? 'bg-foreground shadow-sm text-background font-bold hover:bg-foreground/90 hover:text-background' : 'text-muted-foreground hover:text-foreground/80'}`} onClick={handleFavoritesScope}>즐겨찾기</Button>
         </div>
+      </div>
+
+      <div>
+        <PlatformFilterChips
+          value={platformVal}
+          onChange={setPlatformVal}
+          size={isMobile ? "md" : "sm"}
+          widthMode="full"
+        />
       </div>
       
       <div>
@@ -267,7 +312,7 @@ export function CalendarClient({
       {/* Left Sidebar Filter — 데스크톱: sticky, 모바일: hidden */}
       <Card className="hidden lg:flex w-full lg:w-56 xl:w-64 flex-col shrink-0 border-border/50 h-fit lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:rounded-[12px]">
         <div className="p-3 md:p-3.5 flex flex-col gap-4 flex-1">
-          {renderFilterContent(selectedCats, setSelectedCats)}
+          {renderFilterContent(selectedCats, setSelectedCats, selectedPlatform, setSelectedPlatform)}
         </div>
 
       </Card>
@@ -281,7 +326,7 @@ export function CalendarClient({
           </SheetHeader>
           
           <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-5">
-            {renderFilterContent(tempSelectedCats, setTempSelectedCats, true)}
+            {renderFilterContent(tempSelectedCats, setTempSelectedCats, tempSelectedPlatform, setTempSelectedPlatform, true)}
           </div>
 
           {/* 하단 고정 버튼 */}
@@ -524,17 +569,35 @@ export function CalendarClient({
                                  "text-[14px] md:text-[15px] font-bold min-w-0 group-hover:text-primary transition-colors leading-snug flex items-center gap-1",
                                  isUpNext && "text-foreground"
                                )}>
+                                 <PlatformBadge
+                                   platform={event.streamers?.platform}
+                                   channelUrl={event.streamers?.channel_url}
+                                   channelId={event.streamers?.channel_id}
+                                   asLink={false}
+                                   size={14}
+                                 />
                                  <span className="truncate">{event.streamer}</span>
                                  {event.streamers?.verified_mark && (
-                                   <VerifiedBadge type={event.streamers.verified_mark_type} size={14} />
+                                   <VerifiedBadge
+                                     platform={event.streamers.platform}
+                                     type={event.streamers.verified_mark_type}
+                                     size={14}
+                                   />
                                  )}
-                                 {isChannelLive(event.streamers?.channel_id) && (
+                                 {isChannelLive(
+                                   event.streamers?.channel_id,
+                                   detectPlatform(
+                                     event.streamers?.channel_url,
+                                     event.streamers?.channel_id,
+                                     event.streamers?.platform
+                                   )
+                                 ) && (
                                    <LiveIndicator variant="dot" className="ml-0.5" />
                                  )}
                                </div>
                                <div className="flex items-center gap-1 shrink-0">
                                  {isUpNext && (
-                                   <span className="text-[10px] px-1.5 py-0.5 rounded-sm font-semibold tracking-tight bg-amber-100/50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
+                                   <span className="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-sm font-semibold tracking-tight bg-amber-100/50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
                                      곧 시작
                                    </span>
                                  )}

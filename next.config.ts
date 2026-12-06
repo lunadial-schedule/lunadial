@@ -16,6 +16,22 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "livecloud-thumb.akamaized.net",
       },
+      {
+        protocol: "https",
+        hostname: "**.sooplive.com",
+      },
+      {
+        protocol: "https",
+        hostname: "**.sooplive.co.kr",
+      },
+      {
+        protocol: "https",
+        hostname: "**.afreecatv.com",
+      },
+      {
+        protocol: "https",
+        hostname: "**.ci.me",
+      },
     ],
   },
 };

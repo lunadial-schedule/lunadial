@@ -6,6 +6,7 @@ import { Loader2, X, Check } from "lucide-react"
 import { normalizeStreamerName } from "@/lib/utils"
 import type { StreamerShortInfo } from "@/types/streamer"
 import { VerifiedBadge } from "@/components/ui/verified-badge"
+import { PlatformBadge } from "@/components/ui/platform-badge"
 
 function useDebounce<T>(value: T, delay: number = 500): T {
   const [debouncedValue, setDebouncedValue] = React.useState<T>(value)
@@ -208,9 +209,20 @@ export function StreamerMultiInput({ value, onChange, placeholder, inputValue: e
                     <AvatarFallback className="text-[10px]">{streamer.name[0]}</AvatarFallback>
                   </Avatar>
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <PlatformBadge
+                      platform={streamer.platform}
+                      channelUrl={streamer.channel_url}
+                      channelId={streamer.channel_id}
+                      asLink={false}
+                      size={14}
+                    />
                     <span className="text-sm font-medium truncate">{streamer.name}</span>
                     {streamer.verified_mark && (
-                      <VerifiedBadge type={streamer.verified_mark_type} size={14} />
+                      <VerifiedBadge
+                        platform={streamer.platform}
+                        type={streamer.verified_mark_type}
+                        size={14}
+                      />
                     )}
                   </div>
                   {value.find(s => s.id === streamer.id) && (

@@ -63,8 +63,19 @@ npx tsc --noEmit
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (또는 `ANON_KEY`): 브라우저 및 일반 서버 통신용 공개 키
 3. **Supabase 관리자 (서버 전용, 절대 노출 금지)**
    - `SUPABASE_SECRET_KEY` (또는 `SERVICE_ROLE_KEY`): RLS를 우회할 수 있는 최고 권한 키 (`supabase/admin.ts`에서 시스템/백필 처리용으로만 사용)
-4. **`ADMIN_OPS_TOKEN`**:
-   - `api/admin/system/*` 하위의 내부 백엔드 스크립트를 클라이언트 브라우저가 함부로 찌르지 못하게 차단(Authorization Header)하는 내부 암호 토큰입니다.
+4. **`ADMIN_OPS_TOKEN` / `OAUTH_ENCRYPTION_KEY`**:
+   - `ADMIN_OPS_TOKEN`: `api/admin/system/*` 내부 관리자/배치 API를 `x-admin-token` 헤더로 보호합니다.
+   - `OAUTH_ENCRYPTION_KEY`: `connected_accounts`에 저장되는 플랫폼 OAuth 토큰 암호화 키(서버 전용)입니다.
+5. **방송 플랫폼 Open API (치지직 · SOOP · 씨미)**
+   - **치지직**: `CHZZK_CLIENT_ID`, `CHZZK_CLIENT_SECRET`, `CHZZK_REDIRECT_URI`, `NEXT_PUBLIC_ENABLE_CHZZK_CONNECT`
+   - **SOOP**: `SOOP_CLIENT_ID`, `SOOP_CLIENT_SECRET`, `SOOP_REDIRECT_URI`, `NEXT_PUBLIC_ENABLE_SOOP_CONNECT` (OAuth 연동 활성화 전 `user_stationinfo` + `validate_live_status` Scope 승인 필요)
+   - **씨미(ci.me)**: `CIME_CLIENT_ID`, `CIME_CLIENT_SECRET`, `CIME_REDIRECT_URI`, `NEXT_PUBLIC_ENABLE_CIME_CONNECT` (Refresh Token Rotation 1회용 정책 적용)
+   - 전체 템플릿은 `.env.example`을 참고하세요.
+
+### 운영/배포 시 주의사항
+- **플랫폼별 팔로워(애청자) 컷라인**: `src/config/platforms.ts`에서 중앙 관리합니다 (`chzzk: 5000`, `soop: 5000`, `cime: 500`).
+- **인증 배지 정책**: 치지직(`PARTNER`/`CHALLENGER`), SOOP(미표시), 씨미(`CIME_PARTNER`/`CIME_BETA` — 관리자 수동 지정 후 자동 수집 시 보존).
+- **시크릿 보호**: `*_CLIENT_SECRET`, `SUPABASE_SECRET_KEY`, `ADMIN_OPS_TOKEN`, `OAUTH_ENCRYPTION_KEY`는 절대 클라이언트 번들(`NEXT_PUBLIC_*`)에 노출하지 않습니다.
 
 ---
 

@@ -11,7 +11,7 @@ import { VerifiedBadge } from "@/components/ui/verified-badge"
 import { PlatformBadge } from "@/components/ui/platform-badge"
 import { LiveIndicator } from "@/components/ui/live-indicator"
 import { useLiveStatus } from "@/hooks/use-live-status"
-import { getStreamerLiveUrl } from "@/lib/platform"
+import { detectPlatform, getStreamerLiveUrl } from "@/lib/platform"
 import { FavoriteButton } from "./favorite-button"
 import { Loader2, Clock } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -44,25 +44,41 @@ function formatNextBroadcast(schedule: any) {
   return `${format(start, 'M/d')} ${timeStr}`;
 }
 
+import type { PlatformFilterValue } from "@/components/ui/platform-filter-chips"
+
 export type SortOption = 'next_broadcast' | 'latest' | 'name';
 
 interface FavoriteListProps {
   sortOption?: SortOption;
+  platformFilter?: PlatformFilterValue;
   initialFavorites?: any[];
 }
 
-export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites = [] }: FavoriteListProps) {
+export function FavoriteList({
+  sortOption = 'next_broadcast',
+  platformFilter = 'all',
+  initialFavorites = [],
+}: FavoriteListProps) {
   const [favorites, setFavorites] = React.useState<any[]>(initialFavorites)
   // 초기 로딩은 서버에서 데이터를 주입해주므로 이제 필요 없습니다.
   const [isLoading, setIsLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
 
-  const favoriteChannelIds = React.useMemo(
-    () => favorites.map((f) => f.streamers?.channel_id),
+  const favoriteLiveTargets = React.useMemo(
+    () =>
+      favorites.map((f) => ({
+        platform: detectPlatform(
+          f.streamers?.channel_url,
+          f.streamers?.channel_id,
+          f.streamers?.platform
+        ),
+        channelId: f.streamers?.channel_id,
+        channelHandle: f.streamers?.channel_handle,
+      })),
     [favorites]
   )
-  const { isChannelLive } = useLiveStatus(favoriteChannelIds)
+  const { isChannelLive } = useLiveStatus(favoriteLiveTargets)
 
   const loadFavorites = React.useCallback(async () => {
     setIsLoading(true)
@@ -101,8 +117,18 @@ export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites =
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const sortedFavorites = React.useMemo(() => {
-    return [...favorites].sort((a, b) => {
+  const filteredAndSortedFavorites = React.useMemo(() => {
+    const filtered =
+      platformFilter === "all"
+        ? favorites
+        : favorites.filter((fav) => {
+            const s = fav.streamers
+            const p =
+              detectPlatform(s?.channel_url, s?.channel_id, s?.platform) || "chzzk"
+            return p === platformFilter
+          })
+
+    return [...filtered].sort((a, b) => {
       if (sortOption === 'name') {
         const nameA = a.streamers.name || "";
         const nameB = b.streamers.name || "";
@@ -119,7 +145,7 @@ export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites =
         return tA - tB;
       }
     });
-  }, [favorites, sortOption]);
+  }, [favorites, sortOption, platformFilter]);
 
   if (isLoading) {
     return (
@@ -147,8 +173,18 @@ export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites =
     )
   }
 
+  if (filteredAndSortedFavorites.length === 0) {
+    return (
+      <div className="py-12 flex flex-col items-center justify-center text-center gap-2 bg-muted/20 border border-dashed rounded-lg">
+        <p className="text-muted-foreground text-sm">선택한 플랫폼에 즐겨찾기한 스트리머가 없습니다.</p>
+      </div>
+    )
+  }
+
   const displayLimit = 15
-  const displayedFavorites = isExpanded ? sortedFavorites : sortedFavorites.slice(0, displayLimit)
+  const displayedFavorites = isExpanded
+    ? filteredAndSortedFavorites
+    : filteredAndSortedFavorites.slice(0, displayLimit)
 
   return (
     <div className="flex flex-col gap-2">
@@ -172,18 +208,36 @@ export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites =
                   <div className="flex items-center gap-1 min-w-0">
                     <span className="font-semibold text-sm truncate group-hover:text-primary transition-colors">{streamer.name}</span>
                     {streamer.verified_mark && (
-                      <VerifiedBadge type={streamer.verified_mark_type} size={14} />
+                      <VerifiedBadge
+                        platform={streamer.platform}
+                        type={streamer.verified_mark_type}
+                        size={14}
+                      />
                     )}
                   </div>
                   <PlatformBadge
+                    platform={streamer.platform}
                     channelUrl={streamer.channel_url}
                     channelId={streamer.channel_id}
+                    channelHandle={streamer.channel_handle}
                     size={16}
                   />
-                  {isChannelLive(streamer.channel_id) && (
+                  {isChannelLive(
+                    streamer.channel_id,
+                    detectPlatform(
+                      streamer.channel_url,
+                      streamer.channel_id,
+                      streamer.platform
+                    )
+                  ) && (
                     <LiveIndicator
                       variant="badge"
-                      href={getStreamerLiveUrl(streamer.channel_url, streamer.channel_id)}
+                      href={getStreamerLiveUrl(
+                        streamer.channel_url,
+                        streamer.channel_id,
+                        streamer.platform,
+                        streamer.channel_handle
+                      )}
                     />
                   )}
                 </div>
@@ -210,7 +264,7 @@ export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites =
           )
         })}
 
-        {favorites.length > displayLimit && !isExpanded && (
+        {filteredAndSortedFavorites.length > displayLimit && !isExpanded && (
           <div className="p-2 border-t border-border/50 bg-muted/5 flex justify-center">
             <Button 
               variant="ghost" 
@@ -218,7 +272,7 @@ export function FavoriteList({ sortOption = 'next_broadcast', initialFavorites =
               onClick={() => setIsExpanded(true)}
               className="w-full text-xs text-muted-foreground hover:text-foreground"
             >
-              {favorites.length - displayLimit}명 더 보기
+              {filteredAndSortedFavorites.length - displayLimit}명 더 보기
             </Button>
           </div>
         )}

@@ -1,6 +1,7 @@
 /**
  * 치지직 Open API 관련 타입 정의
  */
+import type { PlatformLiveDetail } from "@/types/live"
 
 /** 치지직 라이브 목록 API 응답의 개별 라이브 항목 */
 export interface ChzzkLiveItem {
@@ -31,19 +32,7 @@ export interface ChzzkLivesResponse {
   }
 }
 
-/** 일정 상세 드로어용 치지직 라이브 상세 도메인 모델 */
-export interface ChzzkLiveDetail {
-  channelId: string
-  status: "OPEN" | "CLOSE"
-  liveTitle: string
-  liveCategory: string | null
-  liveCategoryValue: string | null
-  concurrentUserCount: number
-  thumbnailUrl: string | null
-  openDate: string | null
-  tags: string[]
-  adult: boolean
-  liveUrl: string
-  fetchedAt: string
+/** 일정 상세 드로어용 치지직 라이브 상세 도메인 모델 (PlatformLiveDetail 하위 호환) */
+export type ChzzkLiveDetail = Omit<PlatformLiveDetail, "platform"> & {
+  platform?: "chzzk"
 }
-

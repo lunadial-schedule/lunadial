@@ -1,13 +1,12 @@
 "use client"
 
 /**
- * 일정 상세 드로어용 라이브 방송 섹션
+ * 일정 상세 드로어용 멀티 플랫폼 라이브 방송 섹션
  *
- * 현재 방송 중인 스트리머의 실시간 썸네일 프리뷰(좌상단 LIVE, 우하단 시청자 수),
- * 방송 제목, 카테고리, 방송 경과 시간, 태그 및 연령 제한 블러 보호를 컴팩트하게 제공한다.
+ * 현재 방송 중인 스트리머(치지직 · SOOP · 씨미)의 실시간 썸네일 프리뷰,
+ * 방송 제목, 카테고리, 방송 경과 시간, 태그 및 연령 제한 블러 보호를 제공한다.
  * 4가지 상태(loading / error / empty / success)를 모두 지원한다.
  */
-
 import * as React from "react"
 import {
   AlertCircle,
@@ -22,16 +21,20 @@ import {
 
 import { cn, formatViewerCount } from "@/lib/utils"
 import { useLiveDetail } from "@/hooks/use-live-detail"
+import { getPlatformLabel, getStreamerLiveUrl } from "@/lib/platform"
+import { isSupportedPlatform } from "@/config/platforms"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import type { SupportedPlatform } from "@/types/live"
 
 interface ScheduleLiveSectionProps {
+  platform?: string | null
   channelId: string
+  channelHandle?: string | null
   liveHref?: string | null
   enabled: boolean
 }
 
-/** 방송 시작 시각(ISO 8601)으로부터 현재까지의 방송 경과 시간을 한국어로 포맷한다. */
 function formatElapsedLiveTime(openDateIso?: string | null): string | null {
   if (!openDateIso) return null
   const openedAt = new Date(openDateIso).getTime()
@@ -58,27 +61,31 @@ function appendCacheBuster(url: string, nonce: number): string {
 }
 
 export function ScheduleLiveSection({
+  platform: rawPlatform,
   channelId,
+  channelHandle,
   liveHref,
   enabled,
 }: ScheduleLiveSectionProps) {
-  const {
-    status,
-    data,
-    errorMessage,
-    thumbnailNonce,
-    refresh,
-  } = useLiveDetail(channelId, enabled)
+  const platform: SupportedPlatform = isSupportedPlatform(rawPlatform)
+    ? rawPlatform
+    : "chzzk"
+  const platformLabel = getPlatformLabel(platform)
+
+  const { status, data, errorMessage, thumbnailNonce, refresh } = useLiveDetail(
+    channelId,
+    enabled,
+    platform,
+    channelHandle
+  )
 
   const [imageError, setImageError] = React.useState(false)
   const [elapsedText, setElapsedText] = React.useState<string | null>(null)
 
-  // 썸네일이 갱신될 때마다 이미지 오류 상태 초기화
   React.useEffect(() => {
     setImageError(false)
   }, [data?.thumbnailUrl, thumbnailNonce])
 
-  // 방송 경과 시간 1분마다 자동 갱신
   React.useEffect(() => {
     if (!data?.openDate) {
       setElapsedText(null)
@@ -92,11 +99,11 @@ export function ScheduleLiveSection({
   }, [data?.openDate])
 
   const targetHref =
-    liveHref ||
     data?.liveUrl ||
-    `https://chzzk.naver.com/live/${encodeURIComponent(channelId)}`
+    liveHref ||
+    getStreamerLiveUrl(null, channelId, platform, channelHandle) ||
+    "#"
 
-  // 1) loading 상태
   if (status === "idle" || status === "loading") {
     return (
       <section
@@ -115,7 +122,6 @@ export function ScheduleLiveSection({
     )
   }
 
-  // 2) error 상태
   if (status === "error") {
     return (
       <section
@@ -129,7 +135,7 @@ export function ScheduleLiveSection({
               {errorMessage || "라이브 방송 정보를 불러오지 못했습니다."}
             </p>
             <p className="text-xs text-muted-foreground">
-              잠시 후 다시 시도하거나 치지직 방송 페이지에서 직접 확인해 주세요.
+              잠시 후 다시 시도하거나 {platformLabel} 방송 페이지에서 직접 확인해 주세요.
             </p>
           </div>
         </div>
@@ -160,7 +166,6 @@ export function ScheduleLiveSection({
     )
   }
 
-  // 3) empty 상태 (방금 방송이 종료된 경우 등)
   if (status === "empty" || !data) {
     return (
       <section
@@ -175,7 +180,6 @@ export function ScheduleLiveSection({
     )
   }
 
-  // 4) success 상태
   const thumbnailSrc =
     data.thumbnailUrl && !imageError
       ? appendCacheBuster(data.thumbnailUrl, thumbnailNonce)
@@ -187,7 +191,6 @@ export function ScheduleLiveSection({
       aria-label="현재 라이브 방송 정보"
       className="rounded-[16px] border border-red-500/25 bg-card overflow-hidden shadow-sm"
     >
-      {/* 실시간 썸네일 프리뷰 (16:9) — 클릭 시 치지직 방송으로 이동 */}
       <a
         href={targetHref}
         target="_blank"
@@ -214,13 +217,11 @@ export function ScheduleLiveSection({
           </div>
         )}
 
-        {/* 좌상단 LIVE 펄스 배지 */}
         <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-sm bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow">
           <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
           LIVE
         </span>
 
-        {/* 연령 제한 방송 블러 보호 오버레이 */}
         {data.adult ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 px-4 text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow">
@@ -228,26 +229,28 @@ export function ScheduleLiveSection({
               19 연령 제한 방송
             </span>
             <span className="text-xs font-medium text-white/85">
-              클릭하여 치지직에서 확인하기
+              클릭하여 {platformLabel}에서 확인하기
             </span>
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/35 transition-colors duration-200">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3.5 py-1.5 text-xs font-bold text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 shadow-md">
-              치지직에서 보기
+              {platformLabel}에서 보기
               <ExternalLink className="h-3.5 w-3.5" />
             </span>
           </div>
         )}
 
-        {/* 우하단 동시 시청자 수 pill */}
-        <div className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-md bg-black/75 px-2 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
-          <Eye className="h-3 w-3 text-red-400" />
-          <span className="tabular-nums">{formatViewerCount(data.concurrentUserCount)}</span>
-        </div>
+        {data.concurrentUserCount > 0 && (
+          <div className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 rounded-md bg-black/75 px-2 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
+            <Eye className="h-3 w-3 text-red-400" />
+            <span className="tabular-nums">
+              {formatViewerCount(data.concurrentUserCount)}
+            </span>
+          </div>
+        )}
       </a>
 
-      {/* 방송 제목 · 카테고리 + 경과 시간 · 태그 */}
       <div className="p-3 sm:p-3.5 flex flex-col gap-2">
         <h3 className="text-[14px] sm:text-[14.5px] font-bold leading-snug text-foreground line-clamp-2 break-words">
           {data.liveTitle || "실시간 방송 중"}
@@ -271,7 +274,6 @@ export function ScheduleLiveSection({
           </div>
         )}
 
-        {/* 방송 태그 (최대 4개) */}
         {visibleTags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {visibleTags.map((tag) => (

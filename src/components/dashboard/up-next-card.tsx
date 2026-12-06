@@ -19,8 +19,10 @@ import type { HomeSchedule } from "@/app/actions/schedules";
 import { ScheduleDetailDrawer } from "@/components/schedule-detail-drawer";
 import { CATEGORY_LIST } from "@/config/categories";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { PlatformBadge } from "@/components/ui/platform-badge";
 import { LiveIndicator } from "@/components/ui/live-indicator";
 import { useLiveStatus } from "@/hooks/use-live-status";
+import { detectPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { Schedule } from "@/app/actions/schedules";
 
@@ -34,11 +36,20 @@ export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
   const [isDetailOpen, setIsDetailOpen] = React.useState(false);
   const [selectedEvent, setSelectedEvent] = React.useState<Schedule | null>(null);
 
-  const channelIds = React.useMemo(
-    () => events.map((e) => e.streamers?.channel_id),
+  const liveTargets = React.useMemo(
+    () =>
+      events.map((e) => ({
+        platform: detectPlatform(
+          e.streamers?.channel_url,
+          e.streamers?.channel_id,
+          e.streamers?.platform
+        ),
+        channelId: e.streamers?.channel_id,
+        channelHandle: e.streamers?.channel_handle,
+      })),
     [events]
   );
-  const { isChannelLive } = useLiveStatus(channelIds);
+  const { isChannelLive } = useLiveStatus(liveTargets);
 
   const handleEventClick = (event: HomeSchedule) => {
     setSelectedEvent(event as unknown as Schedule);
@@ -131,17 +142,35 @@ export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
                           "font-bold text-sm min-w-0 group-hover:text-primary transition-colors flex items-center gap-1",
                           isWithinOneHour && "text-foreground"
                         )}>
+                          <PlatformBadge
+                            platform={event.streamers?.platform}
+                            channelUrl={event.streamers?.channel_url}
+                            channelId={event.streamers?.channel_id}
+                            asLink={false}
+                            size={14}
+                          />
                           <span className="truncate">{event.streamer}</span>
                           {event.streamers?.verified_mark && (
-                            <VerifiedBadge type={event.streamers.verified_mark_type} size={14} />
+                            <VerifiedBadge
+                              platform={event.streamers.platform}
+                              type={event.streamers.verified_mark_type}
+                              size={14}
+                            />
                           )}
-                          {isChannelLive(event.streamers?.channel_id) && (
+                          {isChannelLive(
+                            event.streamers?.channel_id,
+                            detectPlatform(
+                              event.streamers?.channel_url,
+                              event.streamers?.channel_id,
+                              event.streamers?.platform
+                            )
+                          ) && (
                             <LiveIndicator variant="dot" className="ml-0.5" />
                           )}
                         </span>
-                        {event.status === "canceled" && <span className="bg-muted text-muted-foreground shrink-0 text-[10px] px-1.5 py-0.5 rounded-sm font-medium">취소됨</span>}
-                        {event.status === "changed" && <span className="bg-primary/10 text-primary shrink-0 text-[10px] px-1.5 py-0.5 rounded-sm font-medium">변경됨</span>}
-                        {isWithinOneHour && <span className="text-[10px] px-1.5 py-0.5 rounded-sm font-semibold tracking-tight bg-amber-100/50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">곧 시작</span>}
+                        {event.status === "canceled" && <span className="bg-muted text-muted-foreground shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-sm font-medium">취소됨</span>}
+                        {event.status === "changed" && <span className="bg-primary/10 text-primary shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-sm font-medium">변경됨</span>}
+                        {isWithinOneHour && <span className="shrink-0 whitespace-nowrap text-[10px] px-1.5 py-0.5 rounded-sm font-semibold tracking-tight bg-amber-100/50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">곧 시작</span>}
                       </div>
                       <span className="text-[11px] text-muted-foreground truncate flex items-center">
                         {event.title}

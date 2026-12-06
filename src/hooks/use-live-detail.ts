@@ -1,21 +1,22 @@
 "use client"
 
 /**
- * 개별 채널의 실시간 치지직 라이브 상세 정보를 조회하는 훅
+ * 개별 채널의 실시간 라이브 상세 정보를 조회하는 멀티 플랫폼 훅
  *
- * - 30초 클라이언트 캐시로 같은 일정 드로어를 반복 열 때 중복 네트워크 요청을 방지한다.
+ * - 30초 클라이언트 캐시(`platform:channelId`)로 같은 일정 드로어를 반복 열 때 중복 요청을 방지한다.
  * - refresh() 호출 시 캐시를 우회하고 썸네일 cache-buster 타임스탬프를 갱신한다.
  */
-
 import * as React from "react"
-import type { ChzzkLiveDetail } from "@/types/chzzk"
+import { isSupportedPlatform } from "@/config/platforms"
+import { makeChannelKey } from "@/lib/platform"
+import type { PlatformLiveDetail, SupportedPlatform } from "@/types/live"
 
 const CLIENT_CACHE_TTL_MS = 30 * 1000
 
 export type LiveDetailStatus = "idle" | "loading" | "success" | "empty" | "error"
 
 interface ClientDetailCacheEntry {
-  data: ChzzkLiveDetail
+  data: PlatformLiveDetail
   expiresAt: number
 }
 
@@ -23,21 +24,45 @@ const clientDetailCache = new Map<string, ClientDetailCacheEntry>()
 
 export function useLiveDetail(
   channelId?: string | null,
-  enabled = true
+  enabled = true,
+  platformInput?: string | null,
+  channelHandle?: string | null
 ) {
   const trimmedId = channelId?.trim() || ""
+  const platform: SupportedPlatform = isSupportedPlatform(platformInput)
+    ? platformInput
+    : "chzzk"
+  const trimmedHandle = channelHandle?.trim() || ""
+  const cacheKey = trimmedId ? makeChannelKey(platform, trimmedId) : ""
 
   const [status, setStatus] = React.useState<LiveDetailStatus>("idle")
-  const [data, setData] = React.useState<ChzzkLiveDetail | null>(null)
+  const [data, setData] = React.useState<PlatformLiveDetail | null>(null)
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
   const [isRefreshing, setIsRefreshing] = React.useState(false)
   const [thumbnailNonce, setThumbnailNonce] = React.useState<number>(() => Date.now())
 
   const requestIdRef = React.useRef(0)
 
+  const buildRequestUrl = React.useCallback(
+    (forceRefresh: boolean) => {
+      const params = new URLSearchParams({
+        platform,
+        channelId: trimmedId,
+      })
+      if (trimmedHandle) {
+        params.set("channelHandle", trimmedHandle)
+      }
+      if (forceRefresh) {
+        params.set("refresh", "1")
+      }
+      return `/api/live/detail?${params.toString()}`
+    },
+    [platform, trimmedId, trimmedHandle]
+  )
+
   const fetchDetail = React.useCallback(
     async (forceRefresh = false) => {
-      if (!enabled || !trimmedId) {
+      if (!enabled || !trimmedId || !cacheKey) {
         setStatus("idle")
         setData(null)
         setErrorMessage(null)
@@ -46,7 +71,7 @@ export function useLiveDetail(
 
       const now = Date.now()
       if (!forceRefresh) {
-        const cached = clientDetailCache.get(trimmedId)
+        const cached = clientDetailCache.get(cacheKey)
         if (cached && cached.expiresAt > now) {
           setData(cached.data)
           setErrorMessage(null)
@@ -64,12 +89,7 @@ export function useLiveDetail(
       setErrorMessage(null)
 
       try {
-        const params = new URLSearchParams({ channelId: trimmedId })
-        if (forceRefresh) {
-          params.set("refresh", "1")
-        }
-
-        const res = await fetch(`/api/chzzk/live/detail?${params.toString()}`, {
+        const res = await fetch(buildRequestUrl(forceRefresh), {
           cache: "no-store",
         })
 
@@ -77,7 +97,7 @@ export function useLiveDetail(
           throw new Error("라이브 방송 정보를 불러오지 못했습니다.")
         }
 
-        const json = (await res.json()) as { data?: ChzzkLiveDetail }
+        const json = (await res.json()) as { data?: PlatformLiveDetail }
         if (requestId !== requestIdRef.current) return
 
         const detail = json?.data ?? null
@@ -87,7 +107,7 @@ export function useLiveDetail(
           return
         }
 
-        clientDetailCache.set(trimmedId, {
+        clientDetailCache.set(cacheKey, {
           data: detail,
           expiresAt: Date.now() + CLIENT_CACHE_TTL_MS,
         })
@@ -102,7 +122,6 @@ export function useLiveDetail(
             ? err.message
             : "라이브 방송 정보를 불러오지 못했습니다."
         )
-        // 새로고침 실패 시 기존 데이터가 없다면 error 상태로 전환
         if (!forceRefresh || !data) {
           setStatus("error")
         }
@@ -112,12 +131,11 @@ export function useLiveDetail(
         }
       }
     },
-    [enabled, trimmedId, data]
+    [enabled, trimmedId, cacheKey, data, buildRequestUrl]
   )
 
-  // channelId 또는 enabled가 바뀔 때 조회 (data 의존성 루프 방지를 위해 직접 실행)
   React.useEffect(() => {
-    if (!enabled || !trimmedId) {
+    if (!enabled || !trimmedId || !cacheKey) {
       setStatus("idle")
       setData(null)
       setErrorMessage(null)
@@ -126,7 +144,7 @@ export function useLiveDetail(
     }
 
     const now = Date.now()
-    const cached = clientDetailCache.get(trimmedId)
+    const cached = clientDetailCache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
       setData(cached.data)
       setErrorMessage(null)
@@ -138,14 +156,12 @@ export function useLiveDetail(
     setStatus("loading")
     setErrorMessage(null)
 
-    fetch(`/api/chzzk/live/detail?channelId=${encodeURIComponent(trimmedId)}`, {
-      cache: "no-store",
-    })
+    fetch(buildRequestUrl(false), { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) {
           throw new Error("라이브 방송 정보를 불러오지 못했습니다.")
         }
-        return (await res.json()) as { data?: ChzzkLiveDetail }
+        return (await res.json()) as { data?: PlatformLiveDetail }
       })
       .then((json) => {
         if (requestId !== requestIdRef.current) return
@@ -155,7 +171,7 @@ export function useLiveDetail(
           setStatus("empty")
           return
         }
-        clientDetailCache.set(trimmedId, {
+        clientDetailCache.set(cacheKey, {
           data: detail,
           expiresAt: Date.now() + CLIENT_CACHE_TTL_MS,
         })
@@ -172,7 +188,7 @@ export function useLiveDetail(
         )
         setStatus("error")
       })
-  }, [enabled, trimmedId])
+  }, [enabled, trimmedId, cacheKey, buildRequestUrl])
 
   const refresh = React.useCallback(() => {
     void fetchDetail(true)

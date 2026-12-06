@@ -7,6 +7,7 @@ import { cn, normalizeStreamerName } from "@/lib/utils"
 import { searchStreamers } from "@/app/actions/streamers"
 import type { StreamerShortInfo } from "@/types/streamer"
 import { VerifiedBadge } from "@/components/ui/verified-badge"
+import { PlatformBadge } from "@/components/ui/platform-badge"
 import Image from "next/image"
 
 interface StreamerSelectorProps {
@@ -234,9 +235,20 @@ export function StreamerSelector({
                 </div>
                 <div className="flex-1 overflow-hidden">
                   <div className="font-medium truncate flex items-center gap-1.5">
-                    {streamer.name}
+                    <PlatformBadge
+                      platform={streamer.platform}
+                      channelUrl={streamer.channel_url}
+                      channelId={streamer.channel_id}
+                      asLink={false}
+                      size={14}
+                    />
+                    <span className="truncate">{streamer.name}</span>
                     {streamer.verified_mark && (
-                      <VerifiedBadge type={streamer.verified_mark_type} size={14} />
+                      <VerifiedBadge
+                        platform={streamer.platform}
+                        type={streamer.verified_mark_type}
+                        size={14}
+                      />
                     )}
                   </div>
                 </div>

@@ -1,0 +1,135 @@
+name: Platform API Keep-Alive & Load Streamers
+
+on:
+  schedule:
+    # 매시간 0분 실행: 치지직 · SOOP · 씨미 최상위 스트리머 플랫폼별 독립 수집
+    - cron: '0 * * * *'
+    # 매주 월요일 09:00 KST (UTC 00:00) 실행: 멀티 플랫폼 Open API Keep-Alive 및 OAuth 토큰 갱신
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+    inputs:
+      task:
+        description: '실행할 자동화 작업'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - load-streamers
+          - keep-alive
+      platform:
+        description: '스트리머 수집 대상 플랫폼 (load-streamers 전용)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - chzzk
+          - soop
+          - cime
+      dryRun:
+        description: '스트리머 수집 Dry-run 여부'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  keep-alive:
+    name: Multi-Platform API Keep-Alive
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '0 0 * * 1') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'keep-alive'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Call Keep-Alive Endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          ADMIN_OPS_TOKEN: ${{ secrets.ADMIN_OPS_TOKEN }}
+        run: |
+          BASE_URL="${APP_URL:-https://lunadial.app}"
+          BASE_URL="${BASE_URL%/}"
+
+          if [ -z "$ADMIN_OPS_TOKEN" ]; then
+            echo "Error: Repository Secret 'ADMIN_OPS_TOKEN' is missing."
+            exit 1
+          fi
+
+          echo "Triggering Keep-Alive API: $BASE_URL/api/admin/system/chzzk-session/keep-alive"
+
+          response=$(curl -s -w "\nHTTP_STATUS:%{http_code}" \
+            --max-time 60 \
+            -X POST "$BASE_URL/api/admin/system/chzzk-session/keep-alive" \
+            -H "Content-Type: application/json" \
+            -H "x-admin-token: $ADMIN_OPS_TOKEN")
+
+          body=$(echo "$response" | sed '$d')
+          status=$(echo "$response" | tail -n1 | cut -d':' -f2)
+
+          echo "HTTP Status Code: $status"
+          echo "Response Body:"
+          echo "$body"
+
+          if [ "$status" -ne 200 ]; then
+            echo "Error: Keep-Alive API failed with status $status"
+            exit 1
+          fi
+
+          echo "Successfully completed Multi-Platform API Keep-Alive."
+
+  load-streamers:
+    name: Load Top Streamers (${{ matrix.platform }})
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '0 * * * *') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'load-streamers'))
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - chzzk
+          - soop
+          - cime
+
+    steps:
+      - name: Trigger Load Streamers API (${{ matrix.platform }})
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          inputs.platform == 'all' ||
+          inputs.platform == matrix.platform
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          ADMIN_OPS_TOKEN: ${{ secrets.ADMIN_OPS_TOKEN }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          DRY_RUN: ${{ inputs.dryRun || 'false' }}
+        run: |
+          BASE_URL="${APP_URL:-https://lunadial.app}"
+          BASE_URL="${BASE_URL%/}"
+
+          if [ -z "$ADMIN_OPS_TOKEN" ]; then
+            echo "Error: Repository Secret 'ADMIN_OPS_TOKEN' is missing."
+            exit 1
+          fi
+
+          echo "Triggering API: $BASE_URL/api/admin/system/maintenance/load-streamers (platform=$TARGET_PLATFORM, dryRun=$DRY_RUN)"
+
+          response=$(curl -s -w "\nHTTP_STATUS:%{http_code}" \
+            --max-time 300 \
+            -X POST "$BASE_URL/api/admin/system/maintenance/load-streamers" \
+            -H "Content-Type: application/json" \
+            -H "x-admin-token: $ADMIN_OPS_TOKEN" \
+            -d "{\"dryRun\": ${DRY_RUN}, \"platform\": \"${TARGET_PLATFORM}\"}")
+
+          body=$(echo "$response" | sed '$d')
+          status=$(echo "$response" | tail -n1 | cut -d':' -f2)
+
+          echo "HTTP Status Code: $status"
+          echo "Response Body:"
+          echo "$body"
+
+          if [ "$status" -ne 200 ]; then
+            echo "Error: API request failed for $TARGET_PLATFORM with status $status"
+            exit 1
+          fi
+
+          echo "Successfully loaded top streamers for $TARGET_PLATFORM."
