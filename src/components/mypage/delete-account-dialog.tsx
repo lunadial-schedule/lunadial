@@ -99,7 +99,7 @@ export function DeleteAccountDialog({ open, onOpenChange }: DeleteAccountDialogP
                 <p className="font-medium text-destructive">⚠️ 이 작업은 되돌릴 수 없습니다.</p>
                 <ul className="list-disc list-inside space-y-1 text-muted-foreground">
                   <li>프로필, 즐겨찾기, 개인 설정이 <strong className="text-foreground">영구 삭제</strong>됩니다.</li>
-                  <li>작성한 일정 및 업데이트 로그는 서비스 운영 정책에 따라 <strong className="text-foreground">익명화 후 유지</strong>될 수 있습니다.</li>
+                  <li>작성한 일정 및 업데이트 로그는 서비스 이용약관에 따라 <strong className="text-foreground">익명화 후 유지</strong>될 수 있습니다.</li>
                   <li>삭제 후에는 <strong className="text-foreground">복구할 수 없습니다.</strong></li>
                 </ul>
               </div>

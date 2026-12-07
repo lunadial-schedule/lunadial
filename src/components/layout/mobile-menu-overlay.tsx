@@ -119,21 +119,28 @@ export function MobileMenuOverlay({
       aria-label="전체 메뉴"
       className="lg:hidden fixed inset-0 z-50 flex flex-col bg-background text-foreground animate-in fade-in-0 duration-150"
     >
-      {/* 오버레이 상단 바 */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-3 min-[361px]:px-4 md:px-5">
-        <Link href="/" onClick={onClose} aria-label="LUNA DIAL 홈으로 이동">
-          <BrandLogo size="sm" />
-        </Link>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onClose}
-          aria-label="메뉴 닫기"
-          className="h-9 w-9 rounded-lg cursor-pointer"
-        >
-          <X className="h-5 w-5" />
-        </Button>
+      {/* 오버레이 상단 바 (MobileHeader와 동일한 컨테이너·정렬 유지) */}
+      <div className="h-14 w-full shrink-0 border-b border-border">
+        <div className="mx-auto flex h-full w-full max-w-[1400px] items-center justify-between px-3 min-[361px]:px-4 md:px-5">
+          <Link
+            href="/"
+            onClick={onClose}
+            aria-label="LUNA DIAL 홈으로 이동"
+            className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <BrandLogo size="sm" />
+          </Link>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="메뉴 닫기"
+            className="h-9 w-9 rounded-lg cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
       </div>
 
       {/* 본문 스크롤 영역 */}

@@ -6,7 +6,8 @@
  */
 
 import * as React from "react"
-import { Edit2, X, XCircle, Clock, Copy, Link as LinkIcon } from "lucide-react"
+import { Edit2, X, XCircle, Clock, Copy, Link as LinkIcon, Share2 } from "lucide-react"
+import { toast } from "sonner"
 
 import {
   Sheet,
@@ -32,11 +33,9 @@ import { deleteSchedule, getScheduleById } from "@/app/actions/schedules"
 import { CATEGORY_LIST } from "@/config/categories"
 import { format, parseISO } from "date-fns"
 import { ko } from "date-fns/locale"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useAuth } from "@/components/providers/auth-provider"
-
-// 동일 페이지에 ScheduleDetailDrawer가 여러 개 마운트되어도 같은 ?event 딥링크를 1개 인스턴스만 열도록 선점 관리
-const deepLinkOwnerByEventId = new Map<string, symbol>();
+import { useScheduleDrawerHistory } from "@/hooks/use-schedule-drawer-history"
 
 interface ScheduleDetailDrawerProps {
   open: boolean;
@@ -53,15 +52,12 @@ export function ScheduleDetailDrawer({
   enableDeepLink = true,
 }: ScheduleDetailDrawerProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [instanceId] = React.useState(() => Symbol("ScheduleDetailDrawer"));
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [isUpdateOpen, setIsUpdateOpen] = React.useState(false);
 
   const { user } = useAuth();
   
   const [internalSchedule, setInternalSchedule] = React.useState<Schedule | null>(externalSchedule);
-  const initialEventId = searchParams.get('event');
 
   const drawerStreamer = (internalSchedule as any)?.streamers as
     | {
@@ -79,18 +75,20 @@ export function ScheduleDetailDrawer({
     drawerStreamer?.channel_id,
     drawerStreamer?.platform
   );
+  const drawerChannelId = drawerStreamer?.channel_id;
+  const drawerChannelHandle = drawerStreamer?.channel_handle;
   const drawerLiveTargets = React.useMemo(
     () =>
-      drawerStreamer?.channel_id
+      drawerChannelId
         ? [
             {
               platform: drawerPlatform,
-              channelId: drawerStreamer.channel_id,
-              channelHandle: drawerStreamer.channel_handle,
+              channelId: drawerChannelId,
+              channelHandle: drawerChannelHandle,
             },
           ]
         : [],
-    [drawerPlatform, drawerStreamer?.channel_id, drawerStreamer?.channel_handle]
+    [drawerPlatform, drawerChannelId, drawerChannelHandle]
   );
   const { isChannelLive } = useLiveStatus(
     drawerLiveTargets,
@@ -115,92 +113,24 @@ export function ScheduleDetailDrawer({
     }
   }, [externalSchedule]);
 
-  // 1. 직접 URL 진입 (또는 새로고침) 처리 — 페이지당 1개 드로어만 딥링크를 소비하도록 선점 가드 적용
-  React.useEffect(() => {
-    if (!enableDeepLink || !initialEventId || open) return;
+  // 브라우저 히스토리 최대 1칸 관리 + ?event=[ID] 딥링크 직접 진입 제어
+  const { handleDrawerOpenChange, closeAfterChildDialog } = useScheduleDrawerHistory({
+    open,
+    scheduleId: internalSchedule?.id ?? null,
+    enableDeepLink,
+    onOpenChange,
+    onDeepLinkScheduleLoaded: setInternalSchedule,
+  });
 
-    const existingOwner = deepLinkOwnerByEventId.get(initialEventId);
-    if (existingOwner && existingOwner !== instanceId) {
-      return;
+  const handleShareSchedule = async () => {
+    if (!internalSchedule) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?event=${encodeURIComponent(internalSchedule.id)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success("일정 링크가 복사되었습니다.");
+    } catch {
+      toast.error("일정 링크 복사에 실패했습니다.");
     }
-    deepLinkOwnerByEventId.set(initialEventId, instanceId);
-
-    let isMounted = true;
-    const checkDeepLink = async () => {
-      if (!externalSchedule || externalSchedule.id !== initialEventId) {
-        const { data } = await getScheduleById(initialEventId);
-        if (!isMounted) return;
-        if (data) {
-          setInternalSchedule(data);
-          onOpenChange(true);
-        } else {
-          // 존재하지 않는 일정 ID인 경우 URL에서 ?event 쿼리 정리
-          deepLinkOwnerByEventId.delete(initialEventId);
-          const url = new URL(window.location.href);
-          if (url.searchParams.get('event') === initialEventId) {
-            url.searchParams.delete('event');
-            window.history.replaceState(null, '', url.toString());
-          }
-        }
-      } else {
-        onOpenChange(true);
-      }
-    };
-    checkDeepLink();
-    return () => {
-      isMounted = false;
-      if (deepLinkOwnerByEventId.get(initialEventId) === instanceId) {
-        deepLinkOwnerByEventId.delete(initialEventId);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Mount only
-
-  // 2. 모바일 뒤로가기 닫힘 대응
-  React.useEffect(() => {
-    const handlePopState = () => {
-      if (open) {
-        // 만약 모달/다이얼로그 같은 자식 오버레이가 popstate를 유발한 거라면
-        // 드로어를 열기 위해 추가한 ?event 쿼리가 여전히 URL에 남아있습니다.
-        // 이 경우 드로어를 닫으면 안 됩니다.
-        const url = new URL(window.location.href);
-        if (url.searchParams.get('event') === internalSchedule?.id) {
-          return;
-        }
-        onOpenChange(false);
-      }
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [open, onOpenChange, internalSchedule?.id]);
-
-  // 3. 열릴 때 history push
-  React.useEffect(() => {
-    if (open && internalSchedule) {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('event') !== internalSchedule.id) {
-        url.searchParams.set('event', internalSchedule.id);
-        window.history.pushState({ drawer: internalSchedule.id }, '', url.toString());
-      }
-    }
-  }, [open, internalSchedule]);
-
-  // 내부 모달 컨트롤 핸들러
-  const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen && open) {
-      if (
-        internalSchedule?.id &&
-        deepLinkOwnerByEventId.get(internalSchedule.id) === instanceId
-      ) {
-        deepLinkOwnerByEventId.delete(internalSchedule.id);
-      }
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('event')) {
-        url.searchParams.delete('event');
-        window.history.replaceState(null, '', url.toString());
-      }
-    }
-    onOpenChange(newOpen);
   };
 
   const handleUpdateClick = () => {
@@ -229,7 +159,7 @@ export function ScheduleDetailDrawer({
     if (error) {
       alert("삭제 실패: " + error);
     } else {
-      handleOpenChange(false);
+      handleDrawerOpenChange(false);
       window.dispatchEvent(new CustomEvent("schedulesUpdated", { 
         detail: { action: 'delete', scheduleId: internalSchedule.id } 
       }));
@@ -251,25 +181,36 @@ export function ScheduleDetailDrawer({
   let linkDomain = internalSchedule.link;
   try {
     linkDomain = new URL(internalSchedule.link).hostname;
-  } catch(e) { }
+  } catch { }
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange}>
+    <Sheet open={open} onOpenChange={handleDrawerOpenChange}>
       <SheetContent
         side="right"
         showCloseButton={false}
         className="w-full sm:max-w-[500px] border-l p-0 flex flex-col min-h-[100dvh]"
       >
-        {/* 확대된 드로어 닫기 버튼 (40x40 터치 영역 + 20px 아이콘) */}
-        <SheetClose asChild>
+        {/* 상단 우측 액션 버튼: 일정 공유(링크 복사) + 닫기 (각 40x40 터치 영역) */}
+        <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-50 flex items-center gap-1">
           <button
             type="button"
-            aria-label="상세 창 닫기"
-            className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-50 flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            onClick={handleShareSchedule}
+            aria-label="일정 링크 복사"
+            title="일정 링크 복사"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
-            <X className="h-5 w-5" />
+            <Share2 className="h-[18px] w-[18px]" />
           </button>
-        </SheetClose>
+          <SheetClose asChild>
+            <button
+              type="button"
+              aria-label="상세 창 닫기"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </SheetClose>
+        </div>
         
         {/* 모바일 시트 핸들 바 (작은 화면에서만 보임, 터치 무시) */}
         <div className="w-full flex justify-center pt-3 pb-1 sm:hidden shrink-0 mt-3 absolute top-0 left-0 right-0 z-50 pointer-events-none">
@@ -292,7 +233,7 @@ export function ScheduleDetailDrawer({
               {internalSchedule.status === "canceled" && <Badge variant="secondary" className="text-[11px] px-2 h-[22px] rounded-md bg-zinc-500 text-white border-0">취소됨</Badge>}
             </div>
             
-            <SheetTitle className="text-[22px] sm:text-[24px] font-bold leading-[1.3] tracking-tight text-foreground pr-11 whitespace-pre-wrap break-words">
+            <SheetTitle className="text-[22px] sm:text-[24px] font-bold leading-[1.3] tracking-tight text-foreground pr-22 whitespace-pre-wrap break-words">
               {internalSchedule.title}
             </SheetTitle>
             
@@ -442,7 +383,7 @@ export function ScheduleDetailDrawer({
         onSuccess={(updatedSchedule) => {
           setInternalSchedule(updatedSchedule);
           setIsUpdateOpen(false);
-          handleOpenChange(false);
+          closeAfterChildDialog();
           window.dispatchEvent(new CustomEvent("schedulesUpdated", { 
             detail: { action: 'update', schedule: updatedSchedule } 
           }));

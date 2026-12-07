@@ -22,7 +22,13 @@ export function BrandLogo({
   const iconSize = size === "sm" ? 28 : 32
 
   return (
-    <span className={cn("inline-flex items-center gap-2.5 select-none shrink-0", className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-2.5 select-none shrink-0",
+        size === "sm" ? "h-7" : "h-8",
+        className
+      )}
+    >
       <svg
         width={iconSize}
         height={iconSize}

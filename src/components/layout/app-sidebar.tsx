@@ -100,20 +100,12 @@ export function AppSidebar({
 
       </Tooltip>
 
-      {/* 상단: 로고 */}
-      <div
-        className={cn(
-          "flex items-center shrink-0 h-16 border-b border-sidebar-border/70",
-          collapsed ? "justify-center px-2" : "justify-start px-4"
-        )}
-      >
+      {/* 상단: 로고 (접힘 레일 정중앙 기준 좌측 18px 고정 — 펼침/접힘 전환 시 0px 이동) */}
+      <div className="flex items-center shrink-0 h-16 border-b border-sidebar-border/70 pl-[18px] pr-3 overflow-hidden">
         <Link
           href="/"
           aria-label="LUNA DIAL 홈으로 이동"
-          className={cn(
-            "flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-            collapsed && "p-1"
-          )}
+          className="flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <BrandLogo compact={collapsed} size="md" />
         </Link>
