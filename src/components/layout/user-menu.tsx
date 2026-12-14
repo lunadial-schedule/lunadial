@@ -76,12 +76,11 @@ export function UserMenu({
           <TooltipTrigger asChild>
             <Button
               variant="ghost"
-              size="icon"
               asChild
-              className="h-10 w-10 rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              className="h-10 w-full justify-start rounded-lg px-0 pl-[13px] has-[>svg]:px-0 has-[>svg]:pl-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <Link href="/login" aria-label="로그인">
-                <LogIn className="h-[18px] w-[18px]" />
+                <LogIn className="size-[18px] shrink-0" />
               </Link>
             </Button>
           </TooltipTrigger>
@@ -94,10 +93,14 @@ export function UserMenu({
 
     if (variant === "sidebar-row") {
       return (
-        <Button variant="default" size="sm" asChild className="w-full h-9 rounded-lg font-semibold gap-2">
+        <Button
+          variant="default"
+          asChild
+          className="h-10 w-full justify-start gap-3 rounded-lg font-semibold px-0 pl-[13px] pr-3 has-[>svg]:px-0 has-[>svg]:pl-[13px] has-[>svg]:pr-3 overflow-hidden"
+        >
           <Link href="/login">
-            <LogIn className="h-4 w-4" />
-            <span>로그인</span>
+            <LogIn className="size-[18px] shrink-0" />
+            <span className="truncate">로그인</span>
           </Link>
         </Button>
       )
@@ -114,7 +117,7 @@ export function UserMenu({
     variant === "sidebar-row" ? (
       <button
         type="button"
-        className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-sidebar-accent transition-colors cursor-pointer"
+        className="flex h-11 w-full items-center gap-2.5 rounded-lg pl-[6px] pr-2 text-left hover:bg-sidebar-accent transition-colors cursor-pointer overflow-hidden"
       >
         <Avatar className="h-8 w-8 shrink-0 ring-1 ring-border">
           <AvatarImage src={avatarSrc} alt={displayName} />
@@ -140,10 +143,10 @@ export function UserMenu({
         aria-label="계정 메뉴 열기"
         className={cn(
           "rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-          variant === "sidebar-collapsed" && "flex h-10 w-10 items-center justify-center rounded-lg hover:bg-sidebar-accent"
+          variant === "sidebar-collapsed" && "flex h-11 w-full items-center pl-[6px] rounded-lg hover:bg-sidebar-accent"
         )}
       >
-        <Avatar className="h-8 w-8 ring-1 ring-border">
+        <Avatar className="h-8 w-8 shrink-0 ring-1 ring-border">
           <AvatarImage src={avatarSrc} alt={displayName} />
           <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
             {fallbackChar}

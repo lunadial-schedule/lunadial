@@ -171,7 +171,6 @@ export function MobileMenuOverlay({
         {/* 네비게이션 메뉴 */}
         <nav aria-label="모바일 메뉴" className="flex flex-col gap-1.5">
           <span className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            메뉴
           </span>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon

@@ -94,9 +94,9 @@ export function FavoritesClient({ initialFavorites }: { initialFavorites: any[] 
       </div>
 
       {/* Right Side: Search & Add — 캘린더 패턴과 동일하게 Card 자체에 sticky 적용 */}
-      <Card className="hidden lg:flex w-full lg:w-72 xl:w-80 flex-col shrink-0 border-border/50 h-fit lg:sticky lg:top-[80px]">
-        <CardHeader className="h-9 px-3 py-1.5 flex flex-row items-center justify-between border-b shrink-0">
-          <CardTitle className="text-lg">스트리머 찾기</CardTitle>
+      <Card className="hidden lg:flex w-full lg:w-72 xl:w-80 flex-col shrink-0 border-border/50 h-fit lg:sticky lg:top-4">
+        <CardHeader className="h-10 px-3 py-1.5 flex flex-row items-center justify-between border-b shrink-0 space-y-0">
+          <CardTitle className="text-lg whitespace-nowrap">스트리머 찾기</CardTitle>
         </CardHeader>
         <CardContent className="pt-3 pb-3">
           <StreamerSearchSection />

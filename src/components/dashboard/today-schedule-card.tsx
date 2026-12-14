@@ -309,7 +309,7 @@ export function TodayScheduleCard({
                     </span>
                     <span className="text-sm text-muted-foreground mx-0.5">·</span>
                     <span className="text-sm text-muted-foreground font-medium">
-                      총 {dayEvents.length}개
+                      {dayEvents.length}개
                     </span>
                   </div>
                   

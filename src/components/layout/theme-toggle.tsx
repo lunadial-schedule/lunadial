@@ -46,18 +46,18 @@ export function ThemeToggle({ collapsed = false, className }: ThemeToggleProps) 
             onClick={handleToggle}
             aria-label={isDark ? "라이트 모드로 전환" : "다크 모드로 전환"}
             className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
+              "flex h-10 w-full items-center pl-[13px] rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
               className
             )}
           >
             {mounted ? (
               isDark ? (
-                <Moon className="h-[18px] w-[18px]" />
+                <Moon className="size-[18px] shrink-0 text-amber-400" />
               ) : (
-                <Sun className="h-[18px] w-[18px]" />
+                <Sun className="size-[18px] shrink-0 text-amber-500" />
               )
             ) : (
-              <span className="h-[18px] w-[18px] rounded-full bg-muted animate-pulse" />
+              <span className="size-[18px] shrink-0 rounded-full bg-muted animate-pulse" />
             )}
           </button>
         </TooltipTrigger>
@@ -76,19 +76,19 @@ export function ThemeToggle({ collapsed = false, className }: ThemeToggleProps) 
       aria-label="다크 모드 전환"
       onClick={handleToggle}
       className={cn(
-        "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
+        "flex h-10 w-full items-center justify-between gap-3 rounded-lg pl-[13px] pr-3 text-sm font-medium text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer overflow-hidden",
         className
       )}
     >
-      <span className="flex items-center gap-2.5 min-w-0">
+      <span className="flex items-center gap-3 min-w-0">
         {mounted ? (
           isDark ? (
-            <Moon className="h-4 w-4 shrink-0 text-amber-400" />
+            <Moon className="size-[18px] shrink-0 text-amber-400" />
           ) : (
-            <Sun className="h-4 w-4 shrink-0 text-amber-500" />
+            <Sun className="size-[18px] shrink-0 text-amber-500" />
           )
         ) : (
-          <span className="h-4 w-4 shrink-0 rounded-full bg-muted animate-pulse" />
+          <span className="size-[18px] shrink-0 rounded-full bg-muted animate-pulse" />
         )}
         <span className="truncate">
           {mounted ? (isDark ? "다크 모드" : "라이트 모드") : "테마 설정"}
