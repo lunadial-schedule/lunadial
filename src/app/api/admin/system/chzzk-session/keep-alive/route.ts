@@ -103,11 +103,9 @@ async function refreshPlatformOAuthAccount(
 
     if (updateError) throw updateError
 
-    const profile = await oauthProvider.fetchUserProfile(newTokenData.accessToken)
-    return {
-      status: "success" as const,
-      channelName: profile.providerUsername,
-    }
+    // 응답이 공개 GitHub Actions 로그에 출력되므로 프로필은 토큰 검증에만 쓰고 채널 이름은 반환하지 않는다.
+    await oauthProvider.fetchUserProfile(newTokenData.accessToken)
+    return { status: "success" as const }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Unknown OAuth error"
     return {
@@ -180,7 +178,6 @@ export async function POST(req: Request) {
   // 2. 치지직 OAuth Keep-Alive
   let oauthResult: {
     status: "success" | "needs_reconnect" | "not_connected" | "error"
-    channelName?: string
     error?: string
   } = { status: "not_connected" }
 
@@ -241,10 +238,8 @@ export async function POST(req: Request) {
       logData.target_channel_name = profile.channelName
       logData.status = "success"
 
-      oauthResult = {
-        status: "success",
-        channelName: profile.channelName,
-      }
+      // 공개 GitHub Actions 로그 노출 방지: 채널 이름은 DB 로그에만 남긴다.
+      oauthResult = { status: "success" }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unknown OAuth error"
       logData.error_message = msg
