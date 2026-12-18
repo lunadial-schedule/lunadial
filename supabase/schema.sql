@@ -82,6 +82,7 @@ alter table public.schedules enable row level security;
 create policy "Schedules are viewable by everyone" on public.schedules for select using (true);
 create policy "Authenticated users can insert schedules" on public.schedules for insert with check (auth.role() = 'authenticated');
 create policy "Authenticated users can update schedules" on public.schedules for update using (auth.role() = 'authenticated');
+-- 일반 사용자의 일정 직접 삭제는 허용하지 않는다(삭제는 is_deleted 표시). migrations/20261218_restrict_schedules_delete.sql 참고
 
 
 -- 4. Schedule Revisions table (for rollback support)
