@@ -3,7 +3,7 @@
 /**
  * 스트리머(Streamer) Server Actions
  *
- * 멀티 플랫폼 스트리머 검색 및 수정 기능을 제공한다.
+ * 멀티 플랫폼 스트리머 검색 기능을 제공한다. 스트리머 등록·수정은 서버 전용 키를 쓰는 관리자 API에서만 한다.
  * 중복 판별은 동일 플랫폼 내 정규화 이름(`platform + normalized_name`) 기준으로 수행한다.
  */
 import { createClient } from "@/lib/supabase/server"
@@ -102,88 +102,4 @@ export async function findOrCreateStreamer(input: {
     data: null,
     error: "등록되지 않은 스트리머입니다. 찾는 스트리머가 없다면 이메일로 추가 문의해주세요.",
   }
-}
-
-/**
- * 기존 스트리머 정보를 수정한다.
- * 이름 변경 시 동일 플랫폼 내 정규화 이름 중복 검사를 수행한다.
- */
-export async function updateStreamer(
-  streamerId: string,
-  input: {
-    name?: string
-    channelUrl?: string | null
-    channelHandle?: string | null
-    imageUrl?: string | null
-    followerCount?: number | null
-    verifiedMark?: boolean
-    verifiedMarkType?: string | null
-    isActive?: boolean
-  }
-) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    return { data: null, error: "로그인이 필요합니다." }
-  }
-
-  const updates: Record<string, unknown> = {}
-  if (input.name !== undefined) {
-    if (!input.name.trim()) return { data: null, error: "스트리머 이름을 입력해주세요." }
-    const normalizedName = normalizeStreamerName(input.name)
-
-    const { data: current } = await supabase
-      .from("streamers")
-      .select("platform")
-      .eq("id", streamerId)
-      .maybeSingle()
-
-    let dupQuery = supabase
-      .from("streamers")
-      .select("id")
-      .eq("normalized_name", normalizedName)
-      .neq("id", streamerId)
-
-    if (current?.platform) {
-      dupQuery = dupQuery.eq("platform", current.platform)
-    }
-
-    const { data: existing } = await dupQuery.maybeSingle()
-
-    if (existing) {
-      return {
-        data: null,
-        error: "동일 플랫폼에 같은(유사한) 이름의 다른 스트리머가 이미 존재합니다.",
-      }
-    }
-    updates.name = input.name.trim()
-    updates.normalized_name = normalizedName
-  }
-
-  if (input.channelUrl !== undefined) updates.channel_url = input.channelUrl
-  if (input.channelHandle !== undefined) updates.channel_handle = input.channelHandle
-  if (input.imageUrl !== undefined) updates.image_url = input.imageUrl
-  if (input.followerCount !== undefined) updates.follower_count = input.followerCount
-  if (input.verifiedMark !== undefined) updates.verified_mark = input.verifiedMark
-  if (input.verifiedMarkType !== undefined) updates.verified_mark_type = input.verifiedMarkType
-  if (input.isActive !== undefined) updates.is_active = input.isActive
-
-  updates.updated_at = new Date().toISOString()
-
-  const { data, error } = await supabase
-    .from("streamers")
-    .update(updates)
-    .eq("id", streamerId)
-    .select()
-    .single()
-
-  if (error) {
-    console.error("스트리머 수정 에러:", error)
-    return { data: null, error: "스트리머 수정에 실패했습니다." }
-  }
-
-  return { data, error: null }
 }

@@ -57,8 +57,7 @@ create table public.streamers (
 
 alter table public.streamers enable row level security;
 create policy "Streamers are viewable by everyone" on public.streamers for select using (true);
-create policy "Authenticated users can insert streamers" on public.streamers for insert with check (auth.role() = 'authenticated');
-create policy "Authenticated users can update streamers" on public.streamers for update using (auth.role() = 'authenticated');
+-- 일반 사용자의 추가·수정 정책은 두지 않는다. 등록·수정은 service_role(관리자 API, 수집 작업)만 한다. (20261218_restrict_streamers_writes.sql)
 
 
 -- 3. Schedules table
