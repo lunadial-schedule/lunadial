@@ -4,8 +4,13 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
 import { SUPPORTED_PLATFORMS } from "@/config/platforms"
 import type { SupportedPlatform } from "@/types/live"
+import { isCurrentUserAdmin } from "@/lib/auth/admin-check"
 
 export async function getMaintenanceStats() {
+  if (!(await isCurrentUserAdmin())) {
+    throw new Error("관리자 권한이 필요합니다.")
+  }
+
   const supabase = createAdminClient()
 
   const [
@@ -51,5 +56,6 @@ export async function getMaintenanceStats() {
 }
 
 export async function revalidateAdminSystemPath() {
+  if (!(await isCurrentUserAdmin())) return
   revalidatePath("/admin/system/chzzk-session")
 }

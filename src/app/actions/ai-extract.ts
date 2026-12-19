@@ -3,12 +3,19 @@
 import type { ExtractedScheduleDraft } from "@/components/dashboard/ai-extraction/ai-extraction-form"
 import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import { getCategoryByLabel, CATEGORIES } from "@/config/categories"
+import { getServerUser } from "@/lib/auth/server-user"
 
 /**
  * AI 추출 Server Action (Gemini API 사용)
  */
 export async function extractScheduleFromImage(formData: FormData): Promise<{ data?: ExtractedScheduleDraft[], error?: string }> {
   try {
+    // Gemini 호출은 비용이 들므로, 액션을 직접 호출하는 경우까지 막기 위해 로그인을 서버에서 확인한다.
+    const user = await getServerUser()
+    if (!user) {
+      return { error: "로그인이 필요합니다." }
+    }
+
     const image = formData.get("image") as File
     const link = formData.get("link") as string
     const streamersRaw = formData.get("streamers") as string
