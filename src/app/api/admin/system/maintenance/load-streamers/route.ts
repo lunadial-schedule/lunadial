@@ -298,7 +298,8 @@ async function runIngestionForPlatform(params: {
 
       if (upsertError) {
         console.error(
-          `[load-streamers:${platform}] Batch upsert error, retrying row-by-row:`,
+          "[load-streamers:%s] Batch upsert error, retrying row-by-row:",
+          platform,
           upsertError
         )
         // 청크 전체 롤백 방지: 개별 행 단위로 재시도해 정상 데이터는 모두 적재하고 실패 건만 격리 기록

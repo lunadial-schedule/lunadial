@@ -83,6 +83,7 @@ create policy "Schedules are viewable by everyone" on public.schedules for selec
 create policy "Authenticated users can insert schedules" on public.schedules for insert with check (auth.role() = 'authenticated');
 create policy "Authenticated users can update schedules" on public.schedules for update using (auth.role() = 'authenticated');
 -- 일반 사용자의 일정 직접 삭제는 허용하지 않는다(삭제는 is_deleted 표시). migrations/20261218_restrict_schedules_delete.sql 참고
+-- 공지 링크는 http/https만 허용한다. migrations/20261219_schedules_link_http_only.sql 참고
 
 
 -- 4. Schedule Revisions table (for rollback support)

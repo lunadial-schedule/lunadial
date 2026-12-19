@@ -34,6 +34,9 @@ on:
         default: false
         type: boolean
 
+# 운영 API를 호출만 하므로 저장소 권한이 필요 없다.
+permissions: {}
+
 jobs:
   keep-alive:
     name: Multi-Platform API Keep-Alive

@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ "main" ]
 
+# 빌드 검증만 하므로 저장소 읽기 권한만 준다.
+permissions:
+  contents: read
+
 jobs:
   build_and_verify:
     name: Lint, Typecheck, and Build

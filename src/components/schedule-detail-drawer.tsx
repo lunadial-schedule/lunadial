@@ -27,6 +27,7 @@ import { LiveIndicator } from "@/components/ui/live-indicator"
 import { ScheduleLiveSection } from "@/components/schedule-live-section"
 import { useLiveStatus } from "@/hooks/use-live-status"
 import { detectPlatform, getStreamerLiveUrl } from "@/lib/platform"
+import { toSafeExternalUrl } from "@/lib/safe-url"
 
 import type { Schedule} from "@/app/actions/schedules";
 import { deleteSchedule, getScheduleById } from "@/app/actions/schedules"
@@ -178,10 +179,8 @@ export function ScheduleDetailDrawer({
   const categoryInfos = sortedCategories.map(id => CATEGORY_LIST.find(c => c.id === id)).filter(Boolean) as typeof CATEGORY_LIST;
   if (categoryInfos.length === 0) categoryInfos.push(CATEGORY_LIST[0]);
 
-  let linkDomain = internalSchedule.link;
-  try {
-    linkDomain = new URL(internalSchedule.link).hostname;
-  } catch { }
+  const safeLink = toSafeExternalUrl(internalSchedule.link);
+  const linkDomain = safeLink ? new URL(safeLink).hostname : internalSchedule.link;
 
   return (
     <Sheet open={open} onOpenChange={handleDrawerOpenChange}>
@@ -307,9 +306,15 @@ export function ScheduleDetailDrawer({
                     <span className="text-[12px] font-bold text-foreground/70 truncate flex items-center gap-1.5">
                       {linkDomain}
                     </span>
-                    <a href={internalSchedule.link} target="_blank" rel="noreferrer" className="text-[14px] font-semibold text-blue-500 hover:text-blue-600 hover:underline truncate mt-0.5 w-full block">
-                      {internalSchedule.link}
-                    </a>
+                    {safeLink ? (
+                      <a href={safeLink} target="_blank" rel="noreferrer" className="text-[14px] font-semibold text-blue-500 hover:text-blue-600 hover:underline truncate mt-0.5 w-full block">
+                        {internalSchedule.link}
+                      </a>
+                    ) : (
+                      <span className="text-[14px] font-semibold text-muted-foreground truncate mt-0.5 w-full block">
+                        {internalSchedule.link}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="shrink-0 flex items-center z-10 pl-2">

@@ -18,6 +18,15 @@ import { createClient, createPublicClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/supabase";
 import { revalidatePath } from "next/cache";
 import { getActorDetails } from "@/lib/actor";
+import { toSafeExternalUrl } from "@/lib/safe-url";
+
+const INVALID_LINK_MESSAGE = "공지 링크는 http:// 또는 https://로 시작하는 주소만 입력할 수 있습니다.";
+
+/** 빈 링크는 허용하고, 값이 있으면 http/https 주소만 허용한다. */
+function isAllowedScheduleLink(link: string | null | undefined): boolean {
+  if (link == null || link.trim() === "") return true;
+  return toSafeExternalUrl(link) !== null;
+}
 
 /** 일정 Row 타입 (DB 스키마 기반) */
 export type Schedule = Database["public"]["Tables"]["schedules"]["Row"];
@@ -85,6 +94,10 @@ export async function createSchedule(
 
   if (!schedule.streamer_id) {
     return { data: null, error: "정상적으로 등록된 스트리머를 선택해주세요." };
+  }
+
+  if (!isAllowedScheduleLink(schedule.link)) {
+    return { data: null, error: INVALID_LINK_MESSAGE };
   }
   
   const { data, error } = await supabase
@@ -162,6 +175,10 @@ export async function updateSchedule(
 
   if (updates.streamer && !updates.streamer_id) {
     return { data: null, error: "정상적으로 등록된 스트리머를 선택해주세요." };
+  }
+
+  if (!isAllowedScheduleLink(updates.link)) {
+    return { data: null, error: INVALID_LINK_MESSAGE };
   }
   
   // 동시성 제어: 현재 DB의 정보 확인

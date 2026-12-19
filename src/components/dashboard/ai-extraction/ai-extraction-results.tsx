@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import type { ExtractedScheduleDraft } from "./ai-extraction-form"
 import { CATEGORY_LIST } from "@/config/categories"
+import { toSafeExternalUrl } from "@/lib/safe-url"
 import { getSchedules, createSchedule } from "@/app/actions/schedules"
 import { findOrCreateStreamer } from "@/app/actions/streamers"
 import { Loader2, ArrowLeft, Plus, AlertCircle, CheckCircle2, Copy } from "lucide-react"
@@ -35,6 +36,7 @@ interface AiExtractionResultsProps {
 }
 
 export function AiExtractionResults({ results, payload, onBack, onComplete }: AiExtractionResultsProps) {
+  const safeNoticeLink = toSafeExternalUrl(payload.link)
   const { user } = useAuth()
   const [drafts, setDrafts] = React.useState<ExtractedScheduleDraft[]>(results)
   const [existingSchedules, setExistingSchedules] = React.useState<MinSchedule[]>([])
@@ -253,7 +255,7 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
           </Badge>
         </div>
         <div className="text-xs text-muted-foreground flex flex-col gap-1">
-          <span className="truncate">공지 링크: <a href={payload.link} target="_blank" rel="noreferrer" className="text-primary hover:underline">{payload.link}</a></span>
+          <span className="truncate">공지 링크: {safeNoticeLink ? <a href={safeNoticeLink} target="_blank" rel="noreferrer" className="text-primary hover:underline">{payload.link}</a> : payload.link}</span>
           <span className="truncate">스트리머 후보: {payload.streamers.map(s => s.name).join(", ")}</span>
         </div>
       </div>

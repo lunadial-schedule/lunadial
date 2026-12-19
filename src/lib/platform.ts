@@ -4,6 +4,31 @@ import { isSupportedPlatform } from "@/config/platforms"
 export type PlatformType = SupportedPlatform | "youtube" | "twitch"
 
 /**
+ * 호스트가 도메인 자체이거나 그 하위 도메인인지 확인한다.
+ * 단순 문자열 포함 검사는 `chzzk.naver.com.evil.example` 같은 주소도 통과시키기 때문이다.
+ */
+function isHostOf(host: string, domains: readonly string[]): boolean {
+  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
+}
+
+function extractHostname(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return null
+  try {
+    const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/\//, "")}`
+    return new URL(withProtocol).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+const CHZZK_DOMAINS = ["chzzk.naver.com"] as const
+const SOOP_DOMAINS = ["sooplive.co.kr", "sooplive.com", "afreecatv.com"] as const
+const CIME_DOMAINS = ["ci.me"] as const
+const YOUTUBE_DOMAINS = ["youtube.com", "youtu.be"] as const
+const TWITCH_DOMAINS = ["twitch.tv"] as const
+
+/**
  * 프로토콜 생략 URL(`//...`)을 HTTPS URL로 정규화한다.
  * SOOP API의 `profile_img`, `broad_thumb`, `link` 등에서 프로토콜 없는 경로가 반환된다.
  */
@@ -45,15 +70,15 @@ export function detectPlatform(
     }
   }
 
-  const url = (channelUrl || "").toLowerCase()
+  const host = extractHostname(channelUrl || "")
 
-  if (url.includes("chzzk.naver.com")) return "chzzk"
-  if (url.includes("sooplive.co.kr") || url.includes("sooplive.com") || url.includes("afreecatv.com")) {
-    return "soop"
+  if (host) {
+    if (isHostOf(host, CHZZK_DOMAINS)) return "chzzk"
+    if (isHostOf(host, SOOP_DOMAINS)) return "soop"
+    if (isHostOf(host, CIME_DOMAINS)) return "cime"
+    if (isHostOf(host, YOUTUBE_DOMAINS)) return "youtube"
+    if (isHostOf(host, TWITCH_DOMAINS)) return "twitch"
   }
-  if (url.includes("ci.me")) return "cime"
-  if (url.includes("youtube.com") || url.includes("youtu.be")) return "youtube"
-  if (url.includes("twitch.tv")) return "twitch"
 
   // 레거시 호환: URL과 explicitPlatform이 모두 없고 channel_id만 존재하면 치지직으로 간주
   if (channelId) return "chzzk"
@@ -185,17 +210,13 @@ export function parsePlatformChannelInput(
       const host = parsed.hostname.toLowerCase()
       const segments = parsed.pathname.split("/").filter(Boolean)
 
-      if (host.includes("chzzk.naver.com")) {
+      if (isHostOf(host, CHZZK_DOMAINS)) {
         const channelId = segments[0] === "live" ? segments[1] : segments[0]
         if (!channelId) return null
         return { platform: "chzzk", channelId }
       }
 
-      if (
-        host.includes("sooplive.com") ||
-        host.includes("sooplive.co.kr") ||
-        host.includes("afreecatv.com")
-      ) {
+      if (isHostOf(host, SOOP_DOMAINS)) {
         let userId: string | undefined
         if (segments[0] === "station" && segments[1]) {
           userId = segments[1]
@@ -206,7 +227,7 @@ export function parsePlatformChannelInput(
         return { platform: "soop", channelId: userId }
       }
 
-      if (host === "ci.me" || host.endsWith(".ci.me")) {
+      if (isHostOf(host, CIME_DOMAINS)) {
         const first = segments[0]
         if (!first) return null
         if (first.startsWith("@")) {
