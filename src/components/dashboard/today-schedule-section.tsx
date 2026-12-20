@@ -9,11 +9,13 @@ import { TodayScheduleCard } from "./today-schedule-card";
  * → auth.getUser() 호출 없이 순수 DB 쿼리만으로 SSR이 완료되어 응답이 빨라진다.
  */
 export async function TodayScheduleSection() {
-  const { schedules } = await getCachedSchedules();
+  const { schedules, todayKey, nowIso } = await getCachedSchedules();
   
   return (
     <TodayScheduleCard 
-      initialEvents={schedules} 
+      initialEvents={schedules}
+      initialTodayKey={todayKey}
+      initialNowIso={nowIso}
     />
   );
 }

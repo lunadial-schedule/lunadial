@@ -3,7 +3,7 @@ import { CalendarClient } from "./calendar-client"
 import { getCachedCalendarMonthSchedules, getCachedCalendarDaySchedules } from "@/lib/calendar-data"
 import { getFavoriteStreamerIdsByUserId } from "@/app/actions/schedules"
 import { getServerUser } from "@/lib/auth/server-user"
-import { parseISO, format } from "date-fns"
+import { addKstDays, getKstDateKey, getKstMonthKey, parseKstDateKey } from "@/lib/kst-date"
 
 
 export default async function CalendarPage({
@@ -17,10 +17,17 @@ export default async function CalendarPage({
   const rawView = typeof sp.view === 'string' ? sp.view : null;
   const rawDate = typeof sp.date === 'string' ? sp.date : null;
 
-  const date = rawDate ? parseISO(rawDate) : new Date();
-  if (isNaN(date.getTime())) {
-    date.setTime(new Date().getTime());
-  }
+  const now = new Date();
+  const todayKey = getKstDateKey(now);
+  const initialNowIso = now.toISOString();
+
+  // 유효한 "YYYY-MM-DD" 또는 ISO 날짜 파라미터가 아니면 KST 오늘 날짜로 폴백한다.
+  const parsedRawDateKey = rawDate
+    ? parseKstDateKey(rawDate)
+      ? rawDate.trim()
+      : getKstDateKey(rawDate)
+    : "";
+  const dateKey = parsedRawDateKey || todayKey;
 
   // 데스크톱/서버의 기본 뷰를 'month'로 설정. 
   // (모바일일 경우 CSR에서 'day'로 router.replace 가 수행될 수 있음)
@@ -32,16 +39,16 @@ export default async function CalendarPage({
   const timerLabel = `Calendar_Server_Initial_Data_${crypto.randomUUID().slice(0, 5)}`;
   console.time(timerLabel);
   if (view === 'month') {
-    const monthStr = format(date, 'yyyy-MM');
+    const monthStr = getKstMonthKey(dateKey);
     const res = await getCachedCalendarMonthSchedules(monthStr);
     initialEvents = res.data || [];
   } else {
-    const dayStr = format(date, 'yyyy-MM-dd');
+    const dayStr = dateKey;
     
     // Server Prefetch for day view
     // (서버에서 페이지를 그릴 때 이전, 다음 날짜 캐시도 채워두기 위해 비동기로 호출)
-    const prevDayStr = format(new Date(date.getTime() - 86400000), 'yyyy-MM-dd');
-    const nextDayStr = format(new Date(date.getTime() + 86400000), 'yyyy-MM-dd');
+    const prevDayStr = addKstDays(dateKey, -1);
+    const nextDayStr = addKstDays(dateKey, 1);
     getCachedCalendarDaySchedules(prevDayStr).catch(() => {});
     getCachedCalendarDaySchedules(nextDayStr).catch(() => {});
 
@@ -63,7 +70,9 @@ export default async function CalendarPage({
     <CalendarClient 
       initialEvents={initialEvents}
       initialFavoriteIds={initialFavoriteIds}
-      initialDate={date}
+      initialDateKey={dateKey}
+      todayKey={todayKey}
+      initialNowIso={initialNowIso}
       initialView={view}
       initialScope={scope}
 

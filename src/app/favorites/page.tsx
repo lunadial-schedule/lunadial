@@ -20,12 +20,13 @@ export default async function FavoritesPage() {
   }
 
   const { data: initialFavorites } = await getMyFavorites();
+  const initialNowIso = new Date().toISOString();
   console.timeEnd(timerLabel)
 
   return (
     <FavoritesClient 
       initialFavorites={initialFavorites || []}
-
+      initialNowIso={initialNowIso}
     />
   )
 }

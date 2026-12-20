@@ -1,8 +1,7 @@
 import { getNoticeById } from "@/app/actions/notices";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { format } from "date-fns";
-import { ko } from "date-fns/locale";
+import { formatKstKoreanDateTime } from "@/lib/kst-date";
 import { Badge } from "@/components/ui/badge";
 import { Pin, AlertCircle, ArrowLeft } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -64,7 +63,7 @@ export default async function NoticeDetailPage(props: Props) {
             <span className="font-medium text-foreground">{notice.author_nickname}</span>
             <div className="flex items-center gap-2">
               <time dateTime={notice.published_at || notice.created_at}>
-                {format(new Date(notice.published_at || notice.created_at), "yyyy년 MM월 dd일 HH:mm", { locale: ko })}
+                {formatKstKoreanDateTime(notice.published_at || notice.created_at)}
               </time>
               {notice.updated_at !== notice.created_at && (
                 <span className="text-xs opacity-70">(수정됨)</span>

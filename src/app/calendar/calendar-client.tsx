@@ -9,8 +9,17 @@ import { ScheduleDetailDrawer } from "@/components/schedule-detail-drawer"
 import { PageContainer } from "@/components/layout/page-container"
 import { CATEGORY_LIST } from "@/config/categories"
 import type { HomeSchedule, Schedule } from "@/app/actions/schedules"
-import { isSameDay, parseISO, format, addMonths, subMonths, addDays, subDays } from "date-fns"
-import { ko } from "date-fns/locale"
+import {
+  addKstDays,
+  addKstMonths,
+  formatKstDotMonthDayWithWeekday,
+  formatKstMonthDayKorean,
+  formatKstTime,
+  formatKstYearMonth,
+  getKstDateKey,
+  getKstMonthGrid,
+  parseDateInputMs,
+} from "@/lib/kst-date"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { CreateScheduleDialog } from "@/components/dashboard/create-schedule-dialog"
 import { useAuth } from "@/components/providers/auth-provider"
@@ -36,7 +45,9 @@ import {
 interface CalendarClientProps {
   initialEvents: HomeSchedule[];
   initialFavoriteIds: string[];
-  initialDate: Date;
+  initialDateKey: string;
+  todayKey: string;
+  initialNowIso: string;
   initialView: 'month' | 'day';
   initialScope: 'all' | 'favorites';
 }
@@ -44,7 +55,9 @@ interface CalendarClientProps {
 export function CalendarClient({
   initialEvents,
   initialFavoriteIds,
-  initialDate,
+  initialDateKey,
+  todayKey,
+  initialNowIso,
   initialView,
   initialScope,
 }: CalendarClientProps) {
@@ -58,6 +71,33 @@ export function CalendarClient({
   // 서버에서 받은 초기값 동기화
   const [events, setEvents] = React.useState<HomeSchedule[]>(initialEvents)
   const [favoriteStreamerIds, setFavoriteStreamerIds] = React.useState<string[]>(initialFavoriteIds)
+  const [activeTodayKey, setActiveTodayKey] = React.useState(todayKey)
+  const [nowMs, setNowMs] = React.useState(
+    () => parseDateInputMs(initialNowIso) ?? Date.now()
+  )
+
+  React.useEffect(() => {
+    setActiveTodayKey(todayKey)
+  }, [todayKey])
+
+  React.useEffect(() => {
+    const parsed = parseDateInputMs(initialNowIso)
+    if (parsed !== null) {
+      setNowMs(parsed)
+    }
+  }, [initialNowIso])
+
+  // SSR과 초기 하이드레이션 일치 후 클라이언트 시계와 동기화한다.
+  React.useEffect(() => {
+    const syncClock = () => {
+      const now = new Date()
+      setNowMs(now.getTime())
+      setActiveTodayKey(getKstDateKey(now))
+    }
+    syncClock()
+    const timer = setInterval(syncClock, 60_000)
+    return () => clearInterval(timer)
+  }, [])
   
   React.useEffect(() => {
     setEvents(initialEvents)
@@ -147,9 +187,9 @@ export function CalendarClient({
     }
   }, [router])
 
-  const getDayEvents = (targetDate: Date) => {
+  const getDayEvents = (targetDateKey: string) => {
     return events.filter((e: HomeSchedule) => {
-      if (!isSameDay(parseISO(e.start_time), targetDate)) return false;
+      if (getKstDateKey(e.start_time) !== targetDateKey) return false;
       if (!e.categories || !e.categories.some((cat: string) => selectedCats.includes(cat))) return false;
       if (selectedPlatform !== "all") {
         const eventPlatform = detectPlatform(
@@ -187,18 +227,29 @@ export function CalendarClient({
   };
 
   const goPrev = () => {
-    const newDate = initialView === 'month' ? subMonths(initialDate, 1) : subDays(initialDate, 1)
-    updateUrlParam('date', format(newDate, 'yyyy-MM-dd'))
+    const nextDateKey =
+      initialView === 'month'
+        ? addKstMonths(initialDateKey, -1)
+        : addKstDays(initialDateKey, -1)
+    updateUrlParam('date', nextDateKey)
   }
 
   const goNext = () => {
-    const newDate = initialView === 'month' ? addMonths(initialDate, 1) : addDays(initialDate, 1)
-    updateUrlParam('date', format(newDate, 'yyyy-MM-dd'))
+    const nextDateKey =
+      initialView === 'month'
+        ? addKstMonths(initialDateKey, 1)
+        : addKstDays(initialDateKey, 1)
+    updateUrlParam('date', nextDateKey)
   }
 
   const goToday = () => {
-    updateUrlParam('date', format(new Date(), 'yyyy-MM-dd'))
+    updateUrlParam('date', getKstDateKey(new Date()))
   }
+
+  const monthCells = React.useMemo(
+    () => (initialView === 'month' ? getKstMonthGrid(initialDateKey) : []),
+    [initialView, initialDateKey]
+  )
 
   // 모바일 필터 시트 열기 — history 상태 연동으로 뒤로가기 시 시트 닫기 지원
   const openFilterSheet = () => {
@@ -350,7 +401,7 @@ export function CalendarClient({
                 "tabular-nums text-left",
                 initialView === 'month' ? "w-[150px] md:w-[175px]" : "w-[120px] md:w-[140px]"
               )}>
-                {initialView === 'month' ? format(initialDate, "yyyy년 M월") : format(initialDate, "M월 d일")}
+                {initialView === 'month' ? formatKstYearMonth(initialDateKey) : formatKstMonthDayKorean(initialDateKey)}
               </div>
             </h2>
             <div className="flex items-center bg-muted/50 rounded-full p-0.5">
@@ -381,8 +432,8 @@ export function CalendarClient({
           <div className={`grid ${initialView === 'day' ? 'grid-cols-1' : 'grid-cols-7'} border-b h-8.5 bg-muted/5 z-10 shrink-0 px-2 sm:px-4`}>
             {initialView === 'day' ? (
               <div className="flex justify-between items-center text-xs font-semibold px-2 border-r last:border-0">
-                <span className="text-muted-foreground">{format(initialDate, "MM.dd")} ({format(initialDate, "E", { locale: ko })})</span>
-                {isSameDay(initialDate, new Date()) && (
+                <span className="text-muted-foreground">{formatKstDotMonthDayWithWeekday(initialDateKey)}</span>
+                {initialDateKey === activeTodayKey && (
                   <span className="text-primary tracking-tighter bg-primary/10 px-2 py-0.5 rounded-full">TODAY</span>
                 )}
               </div>
@@ -399,40 +450,28 @@ export function CalendarClient({
           <div className={cn(
             "px-2 sm:px-4 flex-1 transition-opacity duration-300",
             isPending && "opacity-80",
-            initialView === 'month' ? (
-              (() => {
-                const fd = new Date(initialDate.getFullYear(), initialDate.getMonth(), 1);
-                const ld = new Date(initialDate.getFullYear(), initialDate.getMonth() + 1, 0);
-                const total = fd.getDay() + ld.getDate();
-                return total > 35 ? "grid grid-cols-7 grid-rows-6" : "grid grid-cols-7 grid-rows-5";
-              })()
-            ) : "flex flex-col overflow-y-auto"
+            initialView === 'month'
+              ? monthCells.length > 35
+                ? "grid grid-cols-7 grid-rows-6"
+                : "grid grid-cols-7 grid-rows-5"
+              : "flex flex-col overflow-y-auto"
           )}>
              {initialView === 'month' ? (
-               Array.from({ length: (() => {
-                 const fd = new Date(initialDate.getFullYear(), initialDate.getMonth(), 1);
-                 const ld = new Date(initialDate.getFullYear(), initialDate.getMonth() + 1, 0);
-                 const total = fd.getDay() + ld.getDate();
-                 return total > 35 ? 42 : 35;
-               })() }).map((_, i) => {
-                 const firstDayOfMonth = new Date(initialDate.getFullYear(), initialDate.getMonth(), 1)
-                 const startPadding = firstDayOfMonth.getDay()
-                 const date = new Date(initialDate.getFullYear(), initialDate.getMonth(), i - startPadding + 1)
-                 
-                 const isToday = isSameDay(date, new Date());
-                 const isCurrentMonth = date.getMonth() === initialDate.getMonth();
+               monthCells.map((cell) => {
+                 const isToday = cell.dateKey === activeTodayKey;
+                 const isCurrentMonth = cell.isCurrentMonth;
 
                  return (
-                   <div key={i} className={`border-r border-b flex flex-col overflow-hidden transition-colors ${!isCurrentMonth ? 'bg-muted/10 opacity-70' : 'bg-background hover:bg-muted/5'} ${isToday ? 'bg-primary/5 hover:bg-primary/10' : ''}`}>
+                   <div key={cell.dateKey} className={`border-r border-b flex flex-col overflow-hidden transition-colors ${!isCurrentMonth ? 'bg-muted/10 opacity-70' : 'bg-background hover:bg-muted/5'} ${isToday ? 'bg-primary/5 hover:bg-primary/10' : ''}`}>
                       <div className="flex justify-between items-center px-1 py-0.5 md:px-1.5 md:py-1 shrink-0 border-b border-border/30">
-                        <div className={`text-[11px] md:text-xs inline-flex h-4 w-4 md:h-5 md:w-5 items-center justify-center rounded-sm ${isToday ? 'bg-primary text-primary-foreground font-bold' : 'text-foreground/70 font-medium'} ${date.getDay()===0 && !isToday ? 'text-red-500' : ''} ${date.getDay()===6 && !isToday ? 'text-blue-500' : ''}`}>
-                          {date.getDate()}
+                        <div className={`text-[11px] md:text-xs inline-flex h-4 w-4 md:h-5 md:w-5 items-center justify-center rounded-sm ${isToday ? 'bg-primary text-primary-foreground font-bold' : 'text-foreground/70 font-medium'} ${cell.weekday === 0 && !isToday ? 'text-red-500' : ''} ${cell.weekday === 6 && !isToday ? 'text-blue-500' : ''}`}>
+                          {cell.day}
                         </div>
                       </div>
                       
                       <div className="flex-1 flex flex-col gap-[2px] mt-0.5 p-0.5">
                         {(() => {
-                          const dayEvents = getDayEvents(date);
+                          const dayEvents = getDayEvents(cell.dateKey);
                           const maxVisible = 8;
                           const displayEvents = dayEvents.slice(0, maxVisible);
                           const overflowCount = Math.max(0, dayEvents.length - maxVisible);
@@ -480,7 +519,7 @@ export function CalendarClient({
                                     className="h-5 text-[10px] text-foreground/80 hover:text-foreground hover:bg-muted/50 hover:underline w-full justify-start px-1 py-0 rounded-[3px] font-semibold"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        updateUrlParam('view', 'day', { date: format(date, 'yyyy-MM-dd') });
+                                        updateUrlParam('view', 'day', { date: cell.dateKey });
                                       }}
                                     >
                                       + {overflowCount}개 더 보기
@@ -492,7 +531,7 @@ export function CalendarClient({
                               {dayEvents.length > 0 && (
                                 <div className="flex sm:hidden flex-col items-center justify-center p-1" onClick={(e) => {
                                   e.stopPropagation();
-                                  updateUrlParam('view', 'day', { date: format(date, 'yyyy-MM-dd') });
+                                  updateUrlParam('view', 'day', { date: cell.dateKey });
                                 }}>
                                   <span className="text-[9px] font-bold bg-muted/80 text-muted-foreground px-1.5 py-0.5 rounded-md mt-0.5">{dayEvents.length}개</span>
                                 </div>
@@ -507,7 +546,7 @@ export function CalendarClient({
              ) : (
                <div className="flex-1 flex flex-col gap-2 py-2 pb-6 sm:pb-3">
                  {(() => {
-                   const dayEvents = getDayEvents(initialDate);
+                   const dayEvents = getDayEvents(initialDateKey);
                    if (dayEvents.length === 0) {
                      return (
                        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-muted-foreground h-[300px]">
@@ -518,8 +557,8 @@ export function CalendarClient({
                    }
 
                    return dayEvents.map(event => {
-                     const eventTime = parseISO(event.start_time);
-                     const diffMinutes = (eventTime.getTime() - new Date().getTime()) / 60000;
+                     const eventTimeMs = parseDateInputMs(event.start_time) ?? 0;
+                     const diffMinutes = (eventTimeMs - nowMs) / 60000;
                      const isUpNext = event.status !== "canceled" && diffMinutes > 0 && diffMinutes <= 60 && !event.is_all_day;
 
                      return (
@@ -553,7 +592,7 @@ export function CalendarClient({
                              "flex items-start text-[13px] md:text-sm font-semibold shrink-0 pt-[1px] w-[48px] md:w-[56px] whitespace-nowrap",
                              isUpNext ? "text-primary font-bold" : "text-foreground/80"
                            )}>
-                               {event.is_all_day ? "종일" : format(eventTime, "HH:mm")}
+                               {event.is_all_day ? "종일" : formatKstTime(event.start_time)}
                             </div>
 
                             <div className="shrink-0 pt-0.5">

@@ -4,6 +4,7 @@ import type { ExtractedScheduleDraft } from "@/components/dashboard/ai-extractio
 import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import { getCategoryByLabel, CATEGORIES } from "@/config/categories"
 import { getServerUser } from "@/lib/auth/server-user"
+import { getKstParts } from "@/lib/kst-date"
 
 /**
  * AI 추출 Server Action (Gemini API 사용)
@@ -37,10 +38,11 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
     const base64Image = Buffer.from(bytes).toString("base64")
     const imageMimeType = image.type || "image/png"
 
-    const now = new Date()
-    const currentYear = now.getFullYear()
-    const currentMonth = now.getMonth() + 1
-    const currentDay = now.getDate()
+    const kstNow = getKstParts(new Date())
+    if (!kstNow) {
+      throw new Error("현재 한국 시각을 계산할 수 없습니다.")
+    }
+    const { year: currentYear, month: currentMonth, day: currentDay } = kstNow
 
     const prompt = `
 너는 방송 일정표 이미지에서 일정을 "추출"하는 OCR/정보추출 도우미다.

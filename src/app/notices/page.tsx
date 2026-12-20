@@ -1,8 +1,7 @@
 import { getNotices } from "@/app/actions/notices";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { format } from "date-fns";
-import { ko } from "date-fns/locale";
+import { formatKstDate } from "@/lib/kst-date";
 import { Badge } from "@/components/ui/badge";
 import { Pin, AlertCircle, ChevronRight } from "lucide-react";
 
@@ -50,7 +49,7 @@ export default async function NoticesPage() {
                     <span>{notice.author_nickname}</span>
                     <span>•</span>
                     <time dateTime={notice.published_at || notice.created_at}>
-                      {format(new Date(notice.published_at || notice.created_at), "yyyy-MM-dd", { locale: ko })}
+                      {formatKstDate(notice.published_at || notice.created_at)}
                     </time>
                   </div>
                 </div>

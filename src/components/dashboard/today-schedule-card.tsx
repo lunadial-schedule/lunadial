@@ -10,8 +10,15 @@
 
 import * as React from "react";
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Plus } from "lucide-react";
-import { addDays, format, isSameDay, parseISO } from "date-fns";
-import { ko } from "date-fns/locale";
+import {
+  addKstDays,
+  formatKstShortDateWithWeekday,
+  formatKstTime,
+  formatKstWeekdayLong,
+  getKstDateKey,
+  getKstDayBoundsIso,
+  parseDateInputMs,
+} from "@/lib/kst-date";
 
 import { getHomeSchedules, getFavoriteStreamerIdsByUserId } from "@/app/actions/schedules";
 import type { HomeSchedule } from "@/app/actions/schedules";
@@ -39,14 +46,23 @@ import type { Schedule } from "@/app/actions/schedules";
 
 interface TodayScheduleCardProps {
   initialEvents?: HomeSchedule[];
+  initialTodayKey?: string;
+  initialNowIso?: string;
 }
 
 export function TodayScheduleCard({
   initialEvents = [],
+  initialTodayKey,
+  initialNowIso,
 }: TodayScheduleCardProps) {
   const router = useRouter();
   const { user } = useAuth();
-  const [currentDate, setCurrentDate] = React.useState(new Date());
+  const resolvedInitialTodayKey = initialTodayKey || getKstDateKey(new Date());
+  const [todayKey, setTodayKey] = React.useState(resolvedInitialTodayKey);
+  const [currentDateKey, setCurrentDateKey] = React.useState(resolvedInitialTodayKey);
+  const [nowMs, setNowMs] = React.useState(
+    () => (initialNowIso ? parseDateInputMs(initialNowIso) ?? Date.now() : Date.now())
+  );
   const [events, setEvents] = React.useState<HomeSchedule[]>(initialEvents);
   const [isLoading, setIsLoading] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false); // Background revalidation
@@ -59,12 +75,24 @@ export function TodayScheduleCard({
   // 초기 날짜(오늘) 기준인지 추적 — 서버 데이터를 그대로 사용할지 판단
   const initialDateRef = React.useRef(true);
 
-  // 어제, 오늘, 내일 Date 객체 배열
+  // SSR과 초기 하이드레이션 시각을 일치시킨 뒤 마운트 후 실시간 시계와 동기화한다.
+  React.useEffect(() => {
+    const syncClock = () => {
+      const now = new Date();
+      setNowMs(now.getTime());
+      setTodayKey(getKstDateKey(now));
+    };
+    syncClock();
+    const timer = setInterval(syncClock, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // 어제, 오늘, 내일 KST 날짜 키("YYYY-MM-DD") 배열
   const targetDays = React.useMemo(() => [
-    addDays(currentDate, -1),
-    currentDate,
-    addDays(currentDate, 1)
-  ], [currentDate]);
+    addKstDays(currentDateKey, -1),
+    currentDateKey,
+    addKstDays(currentDateKey, 1)
+  ], [currentDateKey]);
 
   const visibleLiveTargets = React.useMemo(
     () =>
@@ -81,9 +109,13 @@ export function TodayScheduleCard({
   );
   const { isChannelLive } = useLiveStatus(visibleLiveTargets);
 
-  const goNext = () => { initialDateRef.current = false; setCurrentDate(prev => addDays(prev, 1)); };
-  const goPrev = () => { initialDateRef.current = false; setCurrentDate(prev => addDays(prev, -1)); };
-  const goToday = () => setCurrentDate(new Date());
+  const goNext = () => { initialDateRef.current = false; setCurrentDateKey(prev => addKstDays(prev, 1)); };
+  const goPrev = () => { initialDateRef.current = false; setCurrentDateKey(prev => addKstDays(prev, -1)); };
+  const goToday = () => {
+    const nextTodayKey = getKstDateKey(new Date());
+    setTodayKey(nextTodayKey);
+    setCurrentDateKey(nextTodayKey);
+  };
 
   const handleEventClick = (event: HomeSchedule) => {
     // HomeSchedule을 Schedule로 캐스팅 — ScheduleDetailDrawer에서 getScheduleById로 상세 조회함
@@ -104,8 +136,15 @@ export function TodayScheduleCard({
     if (isBackground) setIsRefreshing(true);
     else setIsLoading(true);
     
-    const startDate = addDays(currentDate, -3);
-    const endDate = addDays(currentDate, 3);
+    const startBounds = getKstDayBoundsIso(addKstDays(currentDateKey, -3));
+    const endBounds = getKstDayBoundsIso(addKstDays(currentDateKey, 3));
+    if (!startBounds || !endBounds) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+      return;
+    }
+    const startDate = new Date(startBounds.startIso);
+    const endDate = new Date(endBounds.endIso);
     
     try {
       // 일정만 조회 (favorites는 별도 useEffect에서 user 변경 시에만 1회 로드)
@@ -124,7 +163,7 @@ export function TodayScheduleCard({
         setIsRefreshing(false);
       }
     }
-  }, [currentDate]);
+  }, [currentDateKey]);
 
   React.useEffect(() => {
     loadData(false);
@@ -194,9 +233,9 @@ export function TodayScheduleCard({
     return () => window.removeEventListener("schedulesUpdated", handleUpdate);
   }, [loadData]);
 
-  const getEventsForDay = (day: Date) => {
+  const getEventsForDay = (dayKey: string) => {
     return events.filter(e => {
-      if (!isSameDay(parseISO(e.start_time), day)) return false;
+      if (getKstDateKey(e.start_time) !== dayKey) return false;
       if (isFavoritesOnly && (!e.streamer_id || !favoriteStreamerIds.includes(e.streamer_id))) return false;
       if (selectedPlatform !== "all") {
         const eventPlatform = detectPlatform(
@@ -210,12 +249,11 @@ export function TodayScheduleCard({
     });
   };
   
-  const getDayLabel = (day: Date) => {
-    const today = new Date();
-    if (isSameDay(day, today)) return "오늘";
-    if (isSameDay(day, addDays(today, -1))) return "어제";
-    if (isSameDay(day, addDays(today, 1))) return "내일";
-    return format(day, "EEEE", { locale: ko });
+  const getDayLabel = (dayKey: string) => {
+    if (dayKey === todayKey) return "오늘";
+    if (dayKey === addKstDays(todayKey, -1)) return "어제";
+    if (dayKey === addKstDays(todayKey, 1)) return "내일";
+    return formatKstWeekdayLong(dayKey);
   };
 
   const handleFavoritesFilterChange = (checked: boolean) => {
@@ -283,14 +321,14 @@ export function TodayScheduleCard({
         {/* Scrollable Columns Container */}
         <div className="flex-1 overflow-x-auto overflow-y-hidden snap-x snap-mandatory scrollbar-hide bg-muted/10 p-2.5 md:p-3">
           <div className="flex lg:grid lg:grid-cols-3 gap-3 md:gap-4 h-full w-full">
-            {targetDays.map((day, colIndex) => {
-              const dayEvents = getEventsForDay(day);
-              const isTodayDate = isSameDay(day, new Date());
-              const label = getDayLabel(day);
+            {targetDays.map((dayKey, colIndex) => {
+              const dayEvents = getEventsForDay(dayKey);
+              const isTodayDate = dayKey === todayKey;
+              const label = getDayLabel(dayKey);
 
               return (
                 <div 
-                  key={colIndex} 
+                  key={dayKey} 
                   className={cn(
                     "relative flex-shrink-0 w-full lg:w-auto snap-center flex flex-col bg-background border border-border/50 rounded-xl p-2.5 md:p-3 transition-all h-full overflow-hidden",
                     colIndex !== 1 && "hidden lg:flex"
@@ -305,7 +343,7 @@ export function TodayScheduleCard({
                       {label}
                     </span>
                     <span className="text-sm font-semibold tracking-tight">
-                      {format(day, "M/d(E)", { locale: ko })}
+                      {formatKstShortDateWithWeekday(dayKey)}
                     </span>
                     <span className="text-sm text-muted-foreground mx-0.5">·</span>
                     <span className="text-sm text-muted-foreground font-medium">
@@ -332,12 +370,12 @@ export function TodayScheduleCard({
                     ) : (
                       <>
                         {dayEvents.map((event, idx) => {
-                          const eventTime = parseISO(event.start_time);
-                          const diffMinutes = (eventTime.getTime() - new Date().getTime()) / 60000;
+                          const eventTimeMs = parseDateInputMs(event.start_time) ?? 0;
+                          const diffMinutes = (eventTimeMs - nowMs) / 60000;
                           const isUpNext = event.status !== "canceled" && diffMinutes > 0 && diffMinutes <= 60 && !event.is_all_day;
                           
                           const isFirstUpNext = isTodayDate && isUpNext && dayEvents.findIndex(e => {
-                            const d = (parseISO(e.start_time).getTime() - new Date().getTime()) / 60000;
+                            const d = ((parseDateInputMs(e.start_time) ?? 0) - nowMs) / 60000;
                             return d > 0 && d <= 60 && !e.is_all_day;
                           }) === idx;
                           
@@ -373,7 +411,7 @@ export function TodayScheduleCard({
                                   "flex items-center gap-1.5 text-xs font-medium shrink-0 mt-[2px]",
                                   isUpNext ? "text-primary font-bold" : "text-muted-foreground"
                                 )}>
-                                   {event.is_all_day ? "하루 종일" : format(eventTime, "HH:mm")}
+                                   {event.is_all_day ? "하루 종일" : formatKstTime(event.start_time)}
                                 </div>
                                 <div className={cn(
                                   "flex-1 min-w-0 text-sm font-semibold group-hover:text-primary transition-colors leading-snug flex items-center gap-1",

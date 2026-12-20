@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import type { ExtractedScheduleDraft } from "./ai-extraction-form"
 import { CATEGORY_LIST } from "@/config/categories"
 import { toSafeExternalUrl } from "@/lib/safe-url"
+import { formatKstTime, getKstDateKey, getKstDayBoundsIso, getKstParts } from "@/lib/kst-date"
 import { getSchedules, createSchedule } from "@/app/actions/schedules"
 import { findOrCreateStreamer } from "@/app/actions/streamers"
 import { Loader2, ArrowLeft, Plus, AlertCircle, CheckCircle2, Copy } from "lucide-react"
@@ -47,9 +48,9 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
   // Fetch recent schedules to check for duplicates
   React.useEffect(() => {
     async function loadSchedules() {
-      // Just fetch schedules from today onwards roughly
-      const startDate = new Date()
-      startDate.setHours(0, 0, 0, 0)
+      // KST 오늘 자정부터 이후 일정 조회
+      const todayBounds = getKstDayBoundsIso(new Date())
+      const startDate = todayBounds ? new Date(todayBounds.startIso) : new Date()
       const res = await getSchedules(startDate)
       if (res.data) {
         setExistingSchedules(res.data)
@@ -71,14 +72,13 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
       const isDup = existingSchedules.some(s => {
         if (s.streamer !== draft.streamerName) return false
         
-        const sDateLocal = new Date(s.start_time);
-        const sDateStr = sDateLocal.getFullYear() + "-" + String(sDateLocal.getMonth()+1).padStart(2, '0') + "-" + String(sDateLocal.getDate()).padStart(2, '0');
+        const sDateStr = getKstDateKey(s.start_time);
         
         if (sDateStr !== draft.date) return false;
         
         if (s.is_all_day === true && draft.isAllDay === true) return true;
         
-        const sTimeStr = String(sDateLocal.getHours()).padStart(2, '0') + ":" + String(sDateLocal.getMinutes()).padStart(2, '0');
+        const sTimeStr = formatKstTime(s.start_time);
         if (s.is_all_day === false && draft.isAllDay === false && sTimeStr === draft.startTime) return true;
 
         return false
@@ -113,14 +113,13 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
     const isDup = schedules.some(s => {
       if (s.streamer !== draft.streamerName) return false
       
-      const sDateLocal = new Date(s.start_time);
-      const sDateStr = sDateLocal.getFullYear() + "-" + String(sDateLocal.getMonth()+1).padStart(2, '0') + "-" + String(sDateLocal.getDate()).padStart(2, '0');
+      const sDateStr = getKstDateKey(s.start_time);
       
       if (sDateStr !== draft.date) return false;
       
       if (s.is_all_day === true && draft.isAllDay === true) return true;
       
-      const sTimeStr = String(sDateLocal.getHours()).padStart(2, '0') + ":" + String(sDateLocal.getMinutes()).padStart(2, '0');
+      const sTimeStr = formatKstTime(s.start_time);
       if (s.is_all_day === false && draft.isAllDay === false && sTimeStr === draft.startTime) return true;
 
       return false;
@@ -148,7 +147,7 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
     const newDraft: ExtractedScheduleDraft = {
       id: `manual-${Date.now()}`,
       isSelected: true,
-      date: new Date().toISOString().split("T")[0],
+      date: getKstDateKey(new Date()),
       startTime: "",
       endTime: null,
       isAllDay: true,
@@ -185,7 +184,7 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
     let successCount = 0
     let failCount = 0
 
-    const currentYear = new Date().getFullYear();
+    const currentYear = getKstParts(new Date())?.year ?? new Date().getUTCFullYear();
     const normalizeDateYear = (dateStr: string | null) => {
       if (!dateStr) return null;
       const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
