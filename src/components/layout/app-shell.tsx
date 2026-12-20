@@ -98,7 +98,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className="flex min-h-dvh w-full flex-col lg:flex-row bg-background">
+      <div className="flex min-h-dvh w-full flex-col lg:flex-row bg-background text-foreground">
         {/* 데스크톱 좌측 사이드바 */}
         <AppSidebar
           collapsed={isSidebarCollapsed}
