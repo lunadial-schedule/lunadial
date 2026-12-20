@@ -12,8 +12,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/componen
 import { Button } from "@/components/ui/button";
 import { Clock, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { format, parseISO, isAfter, addHours, formatDistanceToNowStrict } from "date-fns";
+import { parseISO, isAfter, addHours, formatDistanceStrict } from "date-fns";
 import { ko } from "date-fns/locale";
+import { formatKstTime, parseDateInputMs } from "@/lib/kst-date";
 import Link from "next/link";
 import type { HomeSchedule } from "@/app/actions/schedules";
 import { ScheduleDetailDrawer } from "@/components/schedule-detail-drawer";
@@ -28,13 +29,25 @@ import type { Schedule } from "@/app/actions/schedules";
 
 interface UpNextCardProps {
   initialEvents?: HomeSchedule[];
+  initialNowIso?: string;
 }
 
-export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
+export function UpNextCard({ initialEvents = [], initialNowIso }: UpNextCardProps) {
   const [events, setEvents] = React.useState<HomeSchedule[]>(initialEvents);
   const [isLoading, setIsLoading] = React.useState(initialEvents.length === 0 ? false : false);
   const [isDetailOpen, setIsDetailOpen] = React.useState(false);
   const [selectedEvent, setSelectedEvent] = React.useState<Schedule | null>(null);
+  const [nowMs, setNowMs] = React.useState(
+    () => (initialNowIso ? parseDateInputMs(initialNowIso) ?? Date.now() : Date.now())
+  );
+
+  // SSR과 초기 하이드레이션의 상대시간 텍스트를 일치시킨 뒤 마운트 후 실시간 갱신한다.
+  React.useEffect(() => {
+    const syncClock = () => setNowMs(Date.now());
+    syncClock();
+    const timer = setInterval(syncClock, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const liveTargets = React.useMemo(
     () =>
@@ -100,8 +113,11 @@ export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
           ) : (
             <div className="flex-1 flex flex-col p-2.5 md:p-3 gap-1.5 min-h-0">
               {events.map((event) => {
-                const now = new Date();
-                const isWithinOneHour = event.status !== "canceled" && isAfter(parseISO(event.start_time), now) && isAfter(addHours(now, 1), parseISO(event.start_time));
+                const startMs = parseDateInputMs(event.start_time) ?? 0;
+                const isWithinOneHour =
+                  event.status !== "canceled" &&
+                  startMs > nowMs &&
+                  startMs < nowMs + 60 * 60 * 1000;
                 return (
                   <div 
                     key={event.id} 
@@ -133,7 +149,7 @@ export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
                         "text-[13px] font-bold",
                         isWithinOneHour ? 'text-primary' : 'text-foreground'
                       )}>
-                        {event.is_all_day ? "종일" : format(parseISO(event.start_time), "HH:mm", { locale: ko })}
+                        {event.is_all_day ? "종일" : formatKstTime(event.start_time)}
                       </span>
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col justify-center gap-[2px] pl-3">
@@ -182,7 +198,7 @@ export function UpNextCard({ initialEvents = [] }: UpNextCardProps) {
                           "text-[11px] font-medium whitespace-nowrap",
                           isWithinOneHour ? 'text-primary' : 'text-muted-foreground'
                         )}>
-                          {formatDistanceToNowStrict(parseISO(event.start_time), { locale: ko, addSuffix: true })}
+                          {formatDistanceStrict(parseISO(event.start_time), new Date(nowMs), { locale: ko, addSuffix: true })}
                         </span>
                       ) : (
                         <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-primary transition-colors" />

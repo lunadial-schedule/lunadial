@@ -1,7 +1,6 @@
 import { getNotices, deleteNotice } from "@/app/actions/notices";
 import Link from "next/link";
-import { format } from "date-fns";
-import { ko } from "date-fns/locale";
+import { formatKstDate } from "@/lib/kst-date";
 import { Badge } from "@/components/ui/badge";
 import { Pin, AlertCircle, Plus } from "lucide-react";
 
@@ -60,7 +59,7 @@ export default async function AdminNoticesPage() {
                     </td>
                     <td className="px-4 py-3 font-medium text-foreground max-w-[200px] truncate">{notice.title}</td>
                     <td className="px-4 py-3">{notice.author_nickname}</td>
-                    <td className="px-4 py-3">{format(new Date(notice.created_at), "yyyy-MM-dd", { locale: ko })}</td>
+                    <td className="px-4 py-3">{formatKstDate(notice.created_at)}</td>
                     <td className="px-4 py-3 text-right">
                       <Link 
                         href={`/admin/notices/${notice.id}/edit`}

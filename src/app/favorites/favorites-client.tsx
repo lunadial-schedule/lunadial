@@ -15,7 +15,13 @@ import {
   type PlatformFilterValue,
 } from "@/components/ui/platform-filter-chips"
 
-export function FavoritesClient({ initialFavorites }: { initialFavorites: any[] }) {
+export function FavoritesClient({
+  initialFavorites,
+  initialNowIso,
+}: {
+  initialFavorites: any[];
+  initialNowIso?: string;
+}) {
   const [sortOption, setSortOption] = React.useState<SortOption>("next_broadcast")
   const [selectedPlatform, setSelectedPlatform] =
     React.useState<PlatformFilterValue>("all")
@@ -88,6 +94,7 @@ export function FavoritesClient({ initialFavorites }: { initialFavorites: any[] 
               sortOption={sortOption}
               platformFilter={selectedPlatform}
               initialFavorites={initialFavorites}
+              initialNowIso={initialNowIso}
             />
           </CardContent>
         </Card>

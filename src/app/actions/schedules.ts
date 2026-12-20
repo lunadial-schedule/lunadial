@@ -19,6 +19,7 @@ import type { Database } from "@/types/supabase";
 import { revalidatePath } from "next/cache";
 import { getActorDetails } from "@/lib/actor";
 import { toSafeExternalUrl } from "@/lib/safe-url";
+import { getKstDateKey, getKstDayBoundsIso, parseDateInputMs } from "@/lib/kst-date";
 
 const INVALID_LINK_MESSAGE = "공지 링크는 http:// 또는 https://로 시작하는 주소만 입력할 수 있습니다.";
 
@@ -431,18 +432,21 @@ export async function checkDuplicateSchedule(
 ) {
   const supabase = await createClient();
   
-  // 로컬 시간 기준 자정 ~ 밤 11:59:59 구하기
-  const targetDate = new Date(startTimeStr);
-  const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
-  const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
+  // KST 기준 해당 날짜 00:00:00.000 ~ 23:59:59.999의 UTC 경계 계산
+  const targetTime = parseDateInputMs(startTimeStr);
+  const bounds = getKstDayBoundsIso(startTimeStr);
+  const targetDateKey = getKstDateKey(startTimeStr);
+  if (targetTime === null || !bounds || !targetDateKey) {
+    return { isDuplicate: false, duplicateInfo: null, hasSameDateInfo: null };
+  }
   
   let query = supabase
     .from("schedules")
     .select("id, title, start_time, is_all_day, streamer")
     .eq("streamer_id", streamerId)
     .eq("is_deleted", false)
-    .gte("start_time", startOfDay.toISOString())
-    .lte("start_time", endOfDay.toISOString());
+    .gte("start_time", bounds.startIso)
+    .lte("start_time", bounds.endIso);
     
   if (excludeId) {
     query = query.neq("id", excludeId);
@@ -454,19 +458,13 @@ export async function checkDuplicateSchedule(
   }
   
   // 하루 종일 여부 + 시간이 일치하는 것만 중복으로 봄
-  const targetTime = targetDate.getTime();
-  const targetDateStr = targetDate.getFullYear() + "-" + targetDate.getMonth() + "-" + targetDate.getDate();
-
   const duplicate = data.find(s => {
     if (s.is_all_day !== isAllDay) return false;
     
-    const sDate = new Date(s.start_time);
-    
     if (isAllDay) {
-      const sDateStr = sDate.getFullYear() + "-" + sDate.getMonth() + "-" + sDate.getDate();
-      return sDateStr === targetDateStr;
+      return getKstDateKey(s.start_time) === targetDateKey;
     } else {
-      return sDate.getTime() === targetTime;
+      return parseDateInputMs(s.start_time) === targetTime;
     }
   });
   

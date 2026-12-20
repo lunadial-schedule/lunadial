@@ -15,22 +15,34 @@ import { detectPlatform, getStreamerLiveUrl } from "@/lib/platform"
 import { FavoriteButton } from "./favorite-button"
 import { Loader2, Clock } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { format, isToday, isTomorrow, differenceInHours, differenceInMinutes, parseISO } from "date-fns"
+import {
+  addKstDays,
+  formatKstShortDate,
+  formatKstTime,
+  getKstDateKey,
+  parseDateInputMs,
+} from "@/lib/kst-date"
 
-function formatNextBroadcast(schedule: any) {
+function formatNextBroadcast(schedule: any, nowMs: number) {
   if (!schedule) return "예정 없음";
-  const start = parseISO(schedule.start_time);
-  
+  const startMs = parseDateInputMs(schedule.start_time);
+  const startKey = getKstDateKey(schedule.start_time);
+  if (startMs === null || !startKey) return "예정 없음";
+
+  const todayKey = getKstDateKey(nowMs);
+  const tomorrowKey = addKstDays(todayKey, 1);
+
   if (schedule.is_all_day) {
-    if (isToday(start)) return "오늘 종일";
-    if (isTomorrow(start)) return "내일 종일";
-    return `${format(start, 'M/d')} 종일`;
+    if (startKey === todayKey) return "오늘 종일";
+    if (startKey === tomorrowKey) return "내일 종일";
+    return `${formatKstShortDate(schedule.start_time)} 종일`;
   }
 
-  const timeStr = format(start, 'HH:mm');
-  if (isToday(start)) {
-    const diffH = differenceInHours(start, new Date());
-    const diffM = differenceInMinutes(start, new Date());
+  const timeStr = formatKstTime(schedule.start_time);
+  if (startKey === todayKey) {
+    const diffMs = startMs - nowMs;
+    const diffH = Math.trunc(diffMs / 3_600_000);
+    const diffM = Math.trunc(diffMs / 60_000);
     let relative = "";
     if (diffH > 0) relative = ` · ${diffH}시간 후`;
     else if (diffM >= 0) relative = ` · ${diffM}분 후`;
@@ -38,10 +50,10 @@ function formatNextBroadcast(schedule: any) {
     
     return `오늘 ${timeStr}${relative}`;
   }
-  if (isTomorrow(start)) {
+  if (startKey === tomorrowKey) {
     return `내일 ${timeStr}`;
   }
-  return `${format(start, 'M/d')} ${timeStr}`;
+  return `${formatKstShortDate(schedule.start_time)} ${timeStr}`;
 }
 
 import type { PlatformFilterValue } from "@/components/ui/platform-filter-chips"
@@ -52,18 +64,31 @@ interface FavoriteListProps {
   sortOption?: SortOption;
   platformFilter?: PlatformFilterValue;
   initialFavorites?: any[];
+  initialNowIso?: string;
 }
 
 export function FavoriteList({
   sortOption = 'next_broadcast',
   platformFilter = 'all',
   initialFavorites = [],
+  initialNowIso,
 }: FavoriteListProps) {
   const [favorites, setFavorites] = React.useState<any[]>(initialFavorites)
+  const [nowMs, setNowMs] = React.useState(
+    () => (initialNowIso ? parseDateInputMs(initialNowIso) ?? Date.now() : Date.now())
+  )
   // 초기 로딩은 서버에서 데이터를 주입해주므로 이제 필요 없습니다.
   const [isLoading, setIsLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
+
+  // SSR과 초기 하이드레이션 일치 후 클라이언트 시계와 동기화한다.
+  React.useEffect(() => {
+    const syncClock = () => setNowMs(Date.now())
+    syncClock()
+    const timer = setInterval(syncClock, 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   const favoriteLiveTargets = React.useMemo(
     () =>
@@ -191,7 +216,7 @@ export function FavoriteList({
       <div className="flex flex-col gap-0 border border-border/50 rounded-lg overflow-hidden bg-background max-h-[800px] overflow-y-auto">
         {displayedFavorites.map((fav) => {
           const streamer = fav.streamers
-          const nextBroadcastInfo = formatNextBroadcast(fav.next_broadcast)
+          const nextBroadcastInfo = formatNextBroadcast(fav.next_broadcast, nowMs)
           const hasSchedule = !!fav.next_broadcast
           
           return (
