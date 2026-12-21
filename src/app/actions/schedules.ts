@@ -335,7 +335,7 @@ export async function getScheduleById(id: string) {
 /** 홈 카드 렌더에 필요한 최소 필드만 포함하는 타입 */
 export type HomeSchedule = Pick<
   Schedule,
-  "id" | "title" | "start_time" | "streamer" | "streamer_id" | "status" | "categories" | "is_all_day"
+  "id" | "title" | "start_time" | "streamer" | "streamer_id" | "status" | "categories" | "is_all_day" | "link"
 > & {
   streamers?: {
     platform?: string | null;
@@ -350,7 +350,8 @@ export type HomeSchedule = Pick<
 
 /**
  * 홈 화면 전용 경량화 일정 조회.
- * memo, link, end_time, updated_at, user_id 등 홈 카드 초기 렌더에 불필요한 필드를 제외한다.
+ * memo, end_time, updated_at, user_id 등 홈 카드 초기 렌더에 불필요한 필드를 제외한다.
+ * link는 상세 드로어를 열자마자 공지 링크를 보여주기 위해 포함한다(평균 약 40자).
  * @param startDate - 조회 시작일
  * @param endDate - 조회 종료일
  */
@@ -370,7 +371,7 @@ export async function getHomeSchedules(startDate: Date, endDate: Date) {
   while (hasMore) {
     const { data, error } = await supabase
       .from("schedules")
-      .select("id, title, start_time, streamer, streamer_id, status, categories, is_all_day, streamers(platform, image_url, verified_mark, verified_mark_type, channel_id, channel_handle, channel_url)")
+      .select("id, title, start_time, streamer, streamer_id, status, categories, is_all_day, link, streamers(platform, image_url, verified_mark, verified_mark_type, channel_id, channel_handle, channel_url)")
       .eq("is_deleted", false)
       .gte("start_time", startDate.toISOString())
       .lte("start_time", endDate.toISOString())
@@ -495,7 +496,7 @@ export async function getCalendarMonthSchedules(startDate: Date, endDate: Date) 
   while (hasMore) {
     const { data, error } = await supabase
       .from("schedules")
-      .select("id, title, start_time, is_all_day, streamer_id, streamer, status, categories, streamers(platform)")
+      .select("id, title, start_time, is_all_day, streamer_id, streamer, status, categories, link, streamers(platform)")
       .eq("is_deleted", false)
       .gte("start_time", startDate.toISOString())
       .lte("start_time", endDate.toISOString())
@@ -529,7 +530,7 @@ export async function getCalendarDaySchedules(startDate: Date, endDate: Date) {
   console.time(timerLabel);
   const { data, error } = await supabase
     .from("schedules")
-    .select("id, title, start_time, streamer, streamer_id, status, categories, is_all_day, streamers(platform, image_url, verified_mark, verified_mark_type, channel_id, channel_handle, channel_url)")
+    .select("id, title, start_time, streamer, streamer_id, status, categories, is_all_day, link, streamers(platform, image_url, verified_mark, verified_mark_type, channel_id, channel_handle, channel_url)")
     .eq("is_deleted", false)
     .gte("start_time", startDate.toISOString())
     .lte("start_time", endDate.toISOString())
