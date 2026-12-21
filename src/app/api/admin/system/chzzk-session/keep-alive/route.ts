@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { assertAdminOpsAuthorized } from "@/lib/admin-auth"
+import { assertScheduledJobAuthorized } from "@/lib/admin-auth"
 import { createAdminClient } from "@/lib/supabase/admin"
 import {
   CHZZK_CLIENT_ID,
@@ -122,7 +122,7 @@ async function refreshPlatformOAuthAccount(
  * 2) SOOP / 씨미가 설정된 경우 공개 API 핑 및 연동 계정 토큰 갱신 함께 수행
  */
 export async function POST(req: Request) {
-  const authError = await assertAdminOpsAuthorized(req)
+  const authError = await assertScheduledJobAuthorized(req)
   if (authError) return authError
 
   if (!CHZZK_CLIENT_ID || !CHZZK_CLIENT_SECRET) {

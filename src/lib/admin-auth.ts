@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { verifyQStashRequest } from '@/lib/server/qstash-auth';
 
 /**
  * 🛡️ 관리자 운영 API (Admin Ops) 공통 보호 규칙
@@ -46,4 +47,24 @@ export async function assertAdminOpsAuthorized(req: Request): Promise<NextRespon
     { success: false, error: "Unauthorized" },
     { status: 401 }
   );
+}
+
+/**
+ * 예약 실행(QStash)과 수동 실행(x-admin-token, 관리자 세션)을 모두 받는 배치 API 보호 규칙.
+ *
+ * QStash 서명은 예약 대상 라우트에서만 인정한다. 다른 관리자 API까지 열면
+ * QStash 계정 하나가 모든 운영 API 권한을 갖게 되기 때문이다.
+ */
+export async function assertScheduledJobAuthorized(req: Request): Promise<NextResponse | null> {
+  const qstashResult = await verifyQStashRequest(req);
+  if (qstashResult === 'verified') return null;
+
+  if (qstashResult === 'invalid' || qstashResult === 'not_configured') {
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  return assertAdminOpsAuthorized(req);
 }
