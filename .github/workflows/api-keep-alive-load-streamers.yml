@@ -1,12 +1,8 @@
 name: Platform API Keep-Alive & Load Streamers
 
 on:
-  schedule:
-    # 2시간마다 17분 실행: 치지직 · SOOP · 씨미 최상위 스트리머 플랫폼별 독립 수집
-    # 정각은 GitHub 예약 실행이 몰려 자주 누락되므로 피한다. 방송은 보통 3시간 이상이라 2시간 간격이면 충분하다.
-    - cron: '17 */2 * * *'
-    # 매주 월요일 09:00 KST (UTC 00:00) 실행: 멀티 플랫폼 Open API Keep-Alive 및 OAuth 토큰 갱신
-    - cron: '0 0 * * 1'
+  # 정기 실행은 Upstash QStash가 담당한다(docs/qstash-scheduler.md, src/config/qstash-schedules.json).
+  # GitHub 예약 실행은 자주 누락돼 제거했고, 이 워크플로는 수동 실행용으로만 남긴다.
   workflow_dispatch:
     inputs:
       task:
@@ -40,9 +36,7 @@ permissions: {}
 jobs:
   keep-alive:
     name: Multi-Platform API Keep-Alive
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '0 0 * * 1') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'keep-alive'))
+    if: inputs.task == 'all' || inputs.task == 'keep-alive'
     runs-on: ubuntu-latest
 
     steps:
@@ -83,9 +77,7 @@ jobs:
 
   load-streamers:
     name: Load Top Streamers (${{ matrix.platform }})
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '17 */2 * * *') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'load-streamers'))
+    if: inputs.task == 'all' || inputs.task == 'load-streamers'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -97,10 +89,7 @@ jobs:
 
     steps:
       - name: Trigger Load Streamers API (${{ matrix.platform }})
-        if: >-
-          github.event_name != 'workflow_dispatch' ||
-          inputs.platform == 'all' ||
-          inputs.platform == matrix.platform
+        if: inputs.platform == 'all' || inputs.platform == matrix.platform
         env:
           APP_URL: ${{ secrets.APP_URL }}
           ADMIN_OPS_TOKEN: ${{ secrets.ADMIN_OPS_TOKEN }}
