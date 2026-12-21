@@ -103,15 +103,19 @@ export function ScheduleDetailDrawer({
     drawerStreamer?.channel_handle
   );
 
-  // 외부 schedule prop 연동 — HomeSchedule(최소 필드)로 즉시 표시 후, 상세 데이터 fetch
+  // 외부 schedule prop 연동 — HomeSchedule(link 포함 경량 필드)로 즉시 표시 후, 상세 데이터 fetch
   React.useEffect(() => {
-    if (externalSchedule) {
-      setInternalSchedule(externalSchedule);
-      // link, memo 등 누락 필드를 보완하기 위해 전체 데이터 조회
-      getScheduleById(externalSchedule.id).then(({ data }) => {
-        if (data) setInternalSchedule(data);
-      });
-    }
+    if (!externalSchedule) return;
+    let isStale = false;
+    setInternalSchedule(externalSchedule);
+    // memo 등 목록 조회에서 뺀 필드를 보완하기 위해 전체 데이터 조회
+    getScheduleById(externalSchedule.id).then(({ data }) => {
+      // 다른 일정으로 바뀐 뒤 늦게 도착한 응답이 화면을 덮어쓰지 않게 한다
+      if (data && !isStale) setInternalSchedule(data);
+    });
+    return () => {
+      isStale = true;
+    };
   }, [externalSchedule]);
 
   // 브라우저 히스토리 최대 1칸 관리 + ?event=[ID] 딥링크 직접 진입 제어
@@ -179,6 +183,8 @@ export function ScheduleDetailDrawer({
   const categoryInfos = sortedCategories.map(id => CATEGORY_LIST.find(c => c.id === id)).filter(Boolean) as typeof CATEGORY_LIST;
   if (categoryInfos.length === 0) categoryInfos.push(CATEGORY_LIST[0]);
 
+  // 배포 직후 link 없이 캐시된 목록 데이터로 열린 경우, 상세 조회가 끝날 때까지 빈 칸 대신 자리표시를 보여준다
+  const isLinkPending = internalSchedule.link === undefined;
   const safeLink = toSafeExternalUrl(internalSchedule.link);
   const linkDomain = safeLink ? new URL(safeLink).hostname : internalSchedule.link;
 
@@ -303,6 +309,13 @@ export function ScheduleDetailDrawer({
                     <LinkIcon className="w-[16px] h-[16px] text-blue-600 dark:text-blue-400" />
                   </div>
                   <div className="flex flex-col min-w-0 flex-1">
+                    {isLinkPending ? (
+                      <div className="flex flex-col gap-1.5" aria-busy="true" aria-label="공지 링크 불러오는 중">
+                        <div className="h-[14px] w-24 rounded bg-muted animate-pulse" />
+                        <div className="h-[18px] w-full max-w-[260px] rounded bg-muted animate-pulse" />
+                      </div>
+                    ) : (
+                    <>
                     <span className="text-[12px] font-bold text-foreground/70 truncate flex items-center gap-1.5">
                       {linkDomain}
                     </span>
@@ -315,6 +328,8 @@ export function ScheduleDetailDrawer({
                         {internalSchedule.link}
                       </span>
                     )}
+                    </>
+                    )}
                   </div>
                 </div>
                 <div className="shrink-0 flex items-center z-10 pl-2">
@@ -322,6 +337,7 @@ export function ScheduleDetailDrawer({
                     variant="ghost" 
                     size="icon" 
                     className="h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-muted/80 rounded-full focus-visible:ring-0 focus-visible:bg-muted/80"
+                    disabled={isLinkPending}
                     onClick={() => {
                       navigator.clipboard.writeText(internalSchedule.link);
                       const el = document.getElementById(`copy-tooltip-${internalSchedule.id}`);
