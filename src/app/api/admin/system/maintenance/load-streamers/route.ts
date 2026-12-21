@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { normalizeStreamerName } from "@/lib/utils"
-import { assertAdminOpsAuthorized } from "@/lib/admin-auth"
+import { assertScheduledJobAuthorized } from "@/lib/admin-auth"
 import {
   getPlatformPolicy,
   isSupportedPlatform,
@@ -326,7 +326,7 @@ async function runIngestionForPlatform(params: {
 }
 
 export async function POST(req: Request) {
-  const authErrorResponse = await assertAdminOpsAuthorized(req)
+  const authErrorResponse = await assertScheduledJobAuthorized(req)
   if (authErrorResponse) return authErrorResponse
 
   const url = new URL(req.url)

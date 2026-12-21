@@ -25,7 +25,7 @@
 - **Back-end & DB**: Supabase (PostgreSQL, Auth / Google OAuth, Row Level Security, Storage)
 - **AI**: Google Gemini API (`@google/genai`)
 - **Form / Validation / Utility**: `react-hook-form`, `zod`, `date-fns`, `next-themes`, `react-markdown`, `sonner`
-- **CI / 자동화**: GitHub Actions (Lint, Typecheck, Build 검증 및 정기 작업)
+- **CI / 자동화**: GitHub Actions (Lint, Typecheck, Build 검증, 수동 배치 실행), Upstash QStash (스트리머 수집·Keep-Alive 정기 실행)
 
 ---
 
@@ -85,6 +85,12 @@ SUPABASE_SECRET_KEY=
 ADMIN_OPS_TOKEN=
 OAUTH_ENCRYPTION_KEY=
 
+# [운영 필수] Upstash QStash 예약 실행 서명 검증 키 (서버 전용)
+QSTASH_CURRENT_SIGNING_KEY=
+QSTASH_NEXT_SIGNING_KEY=
+# [선택] QStash 호출 대상 origin. 비우면 https://lunadial.app
+QSTASH_DESTINATION_ORIGIN=
+
 # [필수 - AI 일정 추출] Google Gemini API 키 (서버 전용)
 GEMINI_API_KEY=
 
@@ -116,6 +122,9 @@ NEXT_PUBLIC_ENABLE_CIME_CONNECT=false
 2. **운영 보안 & AI**
    - `ADMIN_OPS_TOKEN` *(서버 전용)*: `/api/admin/system/*` 내부 배치/운영 API의 `x-admin-token` 헤더 검증용 토큰.
    - `OAUTH_ENCRYPTION_KEY` *(서버 전용)*: 플랫폼 연동 토큰 저장 시 암호화에 사용하는 키.
+   - `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` *(서버 전용)*: QStash 예약 요청의 `Upstash-Signature` 검증 키. 스트리머 수집·Keep-Alive API에서만 인정합니다. 로컬 개발에는 필요 없습니다.
+   - `QSTASH_DESTINATION_ORIGIN` *(서버 전용, 선택)*: 서명의 호출 대상 URL 검증 기준. 등록 스크립트와 같은 값을 써야 합니다.
+   - `QSTASH_TOKEN`은 스케줄 등록 스크립트를 실행할 때만 셸 환경 변수로 넣고, `.env.local`·Vercel에는 저장하지 않습니다. 자세한 절차는 [docs/qstash-scheduler.md](./docs/qstash-scheduler.md).
    - `GEMINI_API_KEY` *(서버 전용)*: 이미지 기반 AI 일정 일괄 추출(`src/app/actions/ai-extract.ts`) 호출용 키.
 3. **방송 플랫폼 Open API (치지직 · SOOP · 씨미)**
    - 각 플랫폼의 `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_OPENAPI_BASE_URL`은 서버에서 스트리머 공개 프로필 및 라이브 상태를 조회하는 데 사용됩니다.
@@ -155,6 +164,8 @@ src/
 └── types/                       # 공통 도메인 및 Supabase 타입 정의
 
 supabase/                        # DB 스키마 및 마이그레이션 파일
+scripts/qstash/                  # QStash 스케줄 등록 스크립트 (npm run qstash:schedules)
+docs/                            # 운영 가이드 (qstash-scheduler.md)
 ```
 
 ---
@@ -164,6 +175,7 @@ supabase/                        # DB 스키마 및 마이그레이션 파일
 - **사용자 인증**: Supabase Auth(Google OAuth) 기반 세션 쿠키로 로그인 상태를 유지합니다.
 - **권한 구조**: 비회원 / 일반 회원(`user`) / 관리자(`admin`) 3단계로 구분하며, 모든 쓰기·삭제·관리자 작업은 UI 표시 여부와 무관하게 **서버(Server Action / Route Handler / RLS)에서 최종 검증**합니다.
 - **내부 배치 인증**: `/api/admin/system/*` 라우트는 브라우저 세션과 별개로 `x-admin-token` 헤더와 `ADMIN_OPS_TOKEN`을 대조해 검증합니다(`src/lib/admin-auth.ts`).
+  - 스트리머 수집(`maintenance/load-streamers`)과 Keep-Alive(`chzzk-session/keep-alive`)는 추가로 QStash 서명(`Upstash-Signature`)을 받습니다(`assertScheduledJobAuthorized`).
 - **데이터 통신 흐름**: `UI 컴포넌트` → `Server Actions (src/app/actions/) 또는 Route Handlers (src/app/api/)` → `Repository / Platform Adapter` → `Supabase / 외부 Open API`
 - **Supabase 클라이언트 분리**:
   - 브라우저: `src/lib/supabase/client.ts`
@@ -175,6 +187,7 @@ supabase/                        # DB 스키마 및 마이그레이션 파일
 ## 6. 운영 및 배포 시 주의사항
 
 - **시크릿 키 관리**: `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `ADMIN_OPS_TOKEN`, `OAUTH_ENCRYPTION_KEY`, 각 플랫폼 `*_CLIENT_SECRET`은 서버 전용 환경변수로만 관리하며 절대 `NEXT_PUBLIC_*`로 노출하지 않습니다.
+- **정기 작업 스케줄**: `src/config/qstash-schedules.json`에서 관리하고 Upstash QStash가 실행합니다(치지직·SOOP·씨미 수집 2시간마다 KST 홀수 시 17·19·21분, Keep-Alive 매주 월 09:10 KST). 변경 후에는 `npm run qstash:schedules`로 다시 등록합니다. 절차: [docs/qstash-scheduler.md](./docs/qstash-scheduler.md)
 - **레이트리밋 정책**: `src/config/env.ts`의 `RATE_LIMIT`에서 중앙 관리합니다 (일정 생성 `30초`, 일정 수정 `30초`).
 - **플랫폼별 운영 정책**: `src/config/platforms.ts`에서 중앙 관리합니다.
   - 자동 수집 최소 팔로워(애청자) 컷라인: 치지직 `5,000` / SOOP `5,000` / 씨미 `500`

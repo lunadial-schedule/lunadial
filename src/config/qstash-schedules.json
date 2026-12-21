@@ -1,0 +1,37 @@
+{
+  "appOrigin": "https://lunadial.app",
+  "schedules": [
+    {
+      "scheduleId": "lunadial-load-streamers-chzzk",
+      "path": "/api/admin/system/maintenance/load-streamers",
+      "cron": "CRON_TZ=Asia/Seoul 17 1-23/2 * * *",
+      "body": { "platform": "chzzk", "dryRun": false },
+      "retries": 2,
+      "timeoutSeconds": 300
+    },
+    {
+      "scheduleId": "lunadial-load-streamers-soop",
+      "path": "/api/admin/system/maintenance/load-streamers",
+      "cron": "CRON_TZ=Asia/Seoul 19 1-23/2 * * *",
+      "body": { "platform": "soop", "dryRun": false },
+      "retries": 2,
+      "timeoutSeconds": 300
+    },
+    {
+      "scheduleId": "lunadial-load-streamers-cime",
+      "path": "/api/admin/system/maintenance/load-streamers",
+      "cron": "CRON_TZ=Asia/Seoul 21 1-23/2 * * *",
+      "body": { "platform": "cime", "dryRun": false },
+      "retries": 2,
+      "timeoutSeconds": 300
+    },
+    {
+      "scheduleId": "lunadial-platform-keep-alive",
+      "path": "/api/admin/system/chzzk-session/keep-alive",
+      "cron": "CRON_TZ=Asia/Seoul 10 9 * * 1",
+      "body": {},
+      "retries": 2,
+      "timeoutSeconds": 300
+    }
+  ]
+}
