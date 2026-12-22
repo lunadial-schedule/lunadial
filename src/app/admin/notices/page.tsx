@@ -1,8 +1,7 @@
-import { getNotices, deleteNotice } from "@/app/actions/notices";
+import { getNotices } from "@/app/actions/notices";
 import Link from "next/link";
-import { formatKstDate } from "@/lib/kst-date";
-import { Badge } from "@/components/ui/badge";
-import { Pin, AlertCircle, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { NoticeList } from "@/components/admin/notices/notice-list";
 
 export const revalidate = 0; // Admin pages should be dynamic
 
@@ -26,54 +25,12 @@ export default async function AdminNoticesPage() {
         <div className="rounded-lg bg-destructive/10 p-4 text-destructive text-sm">
           목록을 불러오는 중 오류가 발생했습니다.
         </div>
-      ) : notices?.length === 0 ? (
+      ) : !notices || notices.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground border rounded-lg border-dashed">
           작성된 공지사항이 아직 없어요.
         </div>
       ) : (
-        <div className="rounded-md border bg-card">
-          <div className="w-full overflow-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-muted border-b">
-                <tr>
-                  <th className="px-4 py-3 font-medium text-foreground">상태/배지</th>
-                  <th className="px-4 py-3 font-medium text-foreground">제목</th>
-                  <th className="px-4 py-3 font-medium text-foreground">작성자</th>
-                  <th className="px-4 py-3 font-medium text-foreground">작성일</th>
-                  <th className="px-4 py-3 font-medium text-foreground text-right">관리</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y text-muted-foreground">
-                {notices?.map((notice) => (
-                  <tr key={notice.id} className="hover:bg-muted/50 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {notice.is_published ? (
-                          <Badge variant="outline" className="text-emerald-500 border-emerald-200 bg-emerald-50">게시중</Badge>
-                        ) : (
-                          <Badge variant="secondary">임시저장</Badge>
-                        )}
-                        {notice.is_pinned && <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20"><Pin className="w-3 h-3" /></Badge>}
-                        {notice.is_important && <Badge variant="destructive" className="bg-destructive/10 text-destructive border-destructive/20"><AlertCircle className="w-3 h-3" /></Badge>}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-medium text-foreground max-w-[200px] truncate">{notice.title}</td>
-                    <td className="px-4 py-3">{notice.author_nickname}</td>
-                    <td className="px-4 py-3">{formatKstDate(notice.created_at)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <Link 
-                        href={`/admin/notices/${notice.id}/edit`}
-                        className="text-primary hover:underline"
-                      >
-                        수정
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <NoticeList notices={notices} />
       )}
     </div>
   );
