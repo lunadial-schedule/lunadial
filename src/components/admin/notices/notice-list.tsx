@@ -45,9 +45,11 @@ function NoticeEditLink({ id }: { id: string }) {
 
 export function NoticeList({ notices }: NoticeListProps) {
   return (
-    <>
-      {/* 관리자 레이아웃은 md부터 사이드바(256px)가 옆에 붙어 본문이 ~430px까지 좁아지므로 lg 미만은 카드로 보여 준다 */}
-      <ul className="space-y-3 lg:hidden">
+    // 뷰포트가 아닌 본문 폭으로 전환한다: 1024px 이상에서도 전역 사이드바(248px, 접으면 68px)와
+    // 관리자 메뉴 칸(256px + 간격 32px)이 붙어 본문이 ~410px까지 좁아지고, 사이드바 접힘 여부로도 폭이 바뀐다.
+    // 표의 고정 열(128 + 128 + 128 + 80 = 464px)과 테두리를 빼도 제목 열이 200px 이상 남는 42rem(672px)부터 표로 보여 준다.
+    <div className="@container">
+      <ul className="space-y-3 @2xl:hidden">
         {notices.map((notice) => (
           <li key={notice.id} className="rounded-lg border bg-card p-4 space-y-2">
             <div className="flex items-start justify-between gap-3">
@@ -63,7 +65,7 @@ export function NoticeList({ notices }: NoticeListProps) {
         ))}
       </ul>
 
-      <div className="hidden lg:block rounded-md border bg-card">
+      <div className="hidden @2xl:block rounded-md border bg-card">
         <div className="w-full overflow-auto">
           {/* table-fixed: auto 레이아웃은 긴 제목(nowrap)이 열 너비를 밀어내 표 전체가 넘치므로 열 너비를 고정한다 */}
           <table className="w-full table-fixed text-sm text-left">
@@ -98,6 +100,6 @@ export function NoticeList({ notices }: NoticeListProps) {
           </table>
         </div>
       </div>
-    </>
+    </div>
   );
 }
