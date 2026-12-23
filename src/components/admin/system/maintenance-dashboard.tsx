@@ -321,11 +321,13 @@ export function MaintenanceDashboard() {
   const badgeOptions = PLATFORM_POLICIES[regForm.platform].verifiedBadges
 
   return (
-    <div className="space-y-6">
+    // 뷰포트가 아닌 본문 폭으로 배치를 바꾼다: 전역 사이드바(248px, 접으면 68px)와 관리자 메뉴 칸(256px + 간격 32px) 때문에
+    // 뷰포트 768~1100px에서도 본문이 ~390~440px뿐이라 md:/sm: 기준 가로 배치가 본문을 넘쳐 페이지 가로 스크롤이 생겼다.
+    <div className="@container space-y-6">
       {/* 글로벌 통계 요약 카드 */}
       <Card className="bg-primary/5 border-primary/20 shadow-sm">
-        <CardContent className="p-4 flex flex-col md:flex-row gap-6 justify-between items-center">
-          <div className="flex items-center gap-3">
+        <CardContent className="p-4 flex flex-col @xl:flex-row gap-6 justify-between items-center">
+          <div className="flex items-center gap-3 min-w-0">
             <ShieldAlert className="w-8 h-8 text-primary" />
             <div>
               <h3 className="font-bold text-lg">데이터베이스 건강 상태</h3>
@@ -335,7 +337,7 @@ export function MaintenanceDashboard() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 items-center">
+          <div className="flex flex-wrap gap-3 items-center min-w-0">
             <div className="bg-background rounded-md border px-3.5 py-2 flex flex-col items-center">
               <span className="text-xs text-muted-foreground font-semibold">전체 활성</span>
               {isStatsLoading ? (
@@ -395,8 +397,9 @@ export function MaintenanceDashboard() {
       <div className="space-y-4">
         <h2 className="text-xl font-bold px-1">유지보수 액션</h2>
         <Card className="shadow-sm">
-          <div className="flex flex-col md:flex-row shrink-0">
-            <div className="p-5 md:w-[55%] border-b md:border-b-0 md:border-r flex flex-col justify-between gap-4">
+          {/* 좌측 버튼 줄과 우측 요약 2열이 모두 읽히는 폭(본문 48rem)부터 좌우로 나눈다 */}
+          <div className="flex flex-col @3xl:flex-row shrink-0">
+            <div className="@container min-w-0 p-5 @3xl:w-[55%] border-b @3xl:border-b-0 @3xl:border-r flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <h3 className="font-bold text-lg flex items-center gap-2">
                   <Users className="w-5 h-5 text-blue-500" />
@@ -408,12 +411,12 @@ export function MaintenanceDashboard() {
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2 border-t">
+              <div className="flex flex-col @sm:flex-row @sm:flex-wrap @sm:items-center gap-3 pt-2 border-t">
                 <Select
                   value={selectedPlatform}
                   onValueChange={(v) => setSelectedPlatform(v as "all" | SupportedPlatform)}
                 >
-                  <SelectTrigger className="w-full sm:w-[160px]">
+                  <SelectTrigger className="w-full @sm:w-[160px]">
                     <SelectValue placeholder="플랫폼 선택" />
                   </SelectTrigger>
                   <SelectContent>
@@ -427,7 +430,7 @@ export function MaintenanceDashboard() {
                   </SelectContent>
                 </Select>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
                     onClick={() => handleRunLoadStreamers(true)}
@@ -458,8 +461,8 @@ export function MaintenanceDashboard() {
               </div>
             </div>
 
-            <div className="flex-1 p-5 bg-muted/10 flex flex-col">
-              <div className="flex items-center justify-between mb-3">
+            <div className="@container flex-1 min-w-0 p-5 bg-muted/10 flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-2">
                   <h4 className="text-sm font-semibold flex items-center gap-1.5 opacity-80">
                     <FileJson className="w-4 h-4" />
@@ -498,19 +501,19 @@ export function MaintenanceDashboard() {
 
               <div className="flex-1">
                 {taskState.lastResult ? (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 @[16rem]:grid-cols-2 gap-2">
                     {Object.entries(taskState.lastResult).map(([k, v]) => (
                       <div
                         key={k}
-                        className="bg-background border rounded px-2 py-1 flex items-center justify-between text-xs"
+                        className="min-w-0 bg-background border rounded px-2 py-1 flex items-center justify-between text-xs"
                       >
                         <span
-                          className="text-muted-foreground truncate max-w-[130px]"
+                          className="min-w-0 text-muted-foreground truncate max-w-[130px]"
                           title={k}
                         >
                           {SUMMARY_KEY_MAP[k] || k}
                         </span>
-                        <span className="font-bold font-mono ml-2">
+                        <span className="min-w-0 font-bold font-mono ml-2 text-right break-all">
                           {String(v ?? "-")}
                         </span>
                       </div>
@@ -549,12 +552,12 @@ export function MaintenanceDashboard() {
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="flex flex-col @lg:flex-row gap-2.5">
               <Select
                 value={regPlatform}
                 onValueChange={(v) => setRegPlatform(v as SupportedPlatform)}
               >
-                <SelectTrigger className="w-full sm:w-[130px]">
+                <SelectTrigger className="w-full @lg:w-[130px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -608,8 +611,8 @@ export function MaintenanceDashboard() {
                       <AvatarFallback>{regForm.name?.[0] || "?"}</AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm truncate">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 font-bold text-sm truncate">
                           {regForm.name || "(이름 입력 필요)"}
                         </span>
                         <Badge variant="secondary" className="text-[10px]">
@@ -629,7 +632,7 @@ export function MaintenanceDashboard() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label className="text-xs">스트리머 이름 *</Label>
                     <Input
