@@ -7,6 +7,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { decryptString, encryptString } from "@/lib/server/crypto"
 import { getOAuthProvider } from "@/lib/server/oauth/registry"
+import { deleteConnectedAccount, saveConnectedAccount } from "@/repositories/connected-accounts"
 import type { SupportedPlatform } from "@/types/live"
 
 function getStateCookieName(provider: SupportedPlatform): string {
@@ -113,24 +114,16 @@ export async function handleOAuthCallback(
       ? encryptString(tokenData.refreshToken)
       : null
 
-    const { error: dbError } = await supabase.from("connected_accounts").upsert(
-      {
-        user_id: user.id,
-        provider,
-        provider_user_id: profileData.providerUserId,
-        provider_username: profileData.providerUsername,
-        access_token_encrypted: encryptedAccessToken,
-        refresh_token_encrypted: encryptedRefreshToken,
-        token_expires_at: tokenExpiresAt,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "provider, provider_user_id" }
-    )
+    const saveResult = await saveConnectedAccount(user.id, provider, {
+      providerUserId: profileData.providerUserId,
+      providerUsername: profileData.providerUsername,
+      accessTokenEncrypted: encryptedAccessToken,
+      refreshTokenEncrypted: encryptedRefreshToken,
+      tokenExpiresAt,
+    })
 
-    if (dbError) {
-      console.error(`[oauth:${provider}] 연동 정보 저장 에러:`, dbError)
-      const reason = dbError.code === "23505" ? "already_linked" : "db_error"
-      return NextResponse.redirect(buildRedirect("error", reason))
+    if (saveResult !== "saved") {
+      return NextResponse.redirect(buildRedirect("error", saveResult))
     }
 
     return NextResponse.redirect(buildRedirect("success"))
@@ -177,11 +170,7 @@ export async function handleOAuthDisconnect(provider: SupportedPlatform) {
       }
     }
 
-    const { error: dbError } = await supabase
-      .from("connected_accounts")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("provider", provider)
+    const { error: dbError } = await deleteConnectedAccount(user.id, provider)
 
     if (dbError) {
       console.error(`[oauth:${provider}] 연동 해제 에러:`, dbError)

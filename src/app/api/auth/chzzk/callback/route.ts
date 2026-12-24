@@ -6,7 +6,7 @@
  * 1. state 검증 (CSRF 방지)
  * 2. 인증 코드로 토큰 교환
  * 3. 사용자 프로필(채널 ID/이름) 조회
- * 4. 토큰 암호화 후 connected_accounts 테이블에 upsert
+ * 4. 토큰 암호화 후 connected_accounts 테이블에 저장 (service_role)
  * 5. 설정 페이지로 리다이렉트 (성공/실패)
  */
 import type { NextRequest} from "next/server";
@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/server"
 import { authorizeChzzkToken, getChzzkProfile } from "@/lib/server/chzzk"
 import { verifyChzzkState } from "@/lib/server/chzzk-oauth"
 import { encryptString } from "@/lib/server/crypto"
+import { saveConnectedAccount } from "@/repositories/connected-accounts"
 
 /** 캐싱 방지 */
 export const dynamic = "force-dynamic";
@@ -65,29 +66,17 @@ export async function GET(request: NextRequest) {
     const encryptedAccessToken = encryptString(tokenData.accessToken)
     const encryptedRefreshToken = tokenData.refreshToken ? encryptString(tokenData.refreshToken) : null
 
-    // 5. DB upsert (provider + provider_user_id 기준)
-    const { error: dbError } = await supabase
-      .from("connected_accounts")
-      .upsert({
-        user_id: user.id,
-        provider: "chzzk",
-        provider_user_id: profileData.channelId,
-        provider_username: profileData.channelName,
-        access_token_encrypted: encryptedAccessToken,
-        refresh_token_encrypted: encryptedRefreshToken,
-        token_expires_at: tokenExpiresAt,
-        updated_at: new Date().toISOString()
-      }, {
-        onConflict: "provider, provider_user_id"
-      })
+    // 5. DB 저장 — 다른 사용자에게 연동된 채널이면 already_linked
+    const saveResult = await saveConnectedAccount(user.id, "chzzk", {
+      providerUserId: profileData.channelId,
+      providerUsername: profileData.channelName,
+      accessTokenEncrypted: encryptedAccessToken,
+      refreshTokenEncrypted: encryptedRefreshToken,
+      tokenExpiresAt,
+    })
 
-    if (dbError) {
-      console.error("연동 정보 저장 에러:", dbError)
-      if (dbError.code === "23505") { // 유니크 제약 위반 — 다른 계정이 이미 연동
-        errorRedirectUrl.searchParams.set("chzzk_error", "already_linked")
-      } else {
-        errorRedirectUrl.searchParams.set("chzzk_error", "db_error")
-      }
+    if (saveResult !== "saved") {
+      errorRedirectUrl.searchParams.set("chzzk_error", saveResult)
       return NextResponse.redirect(errorRedirectUrl)
     }
 
