@@ -6,6 +6,7 @@
  */
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
+import { deleteConnectedAccount } from "@/repositories/connected-accounts"
 
 export async function POST() {
   try {
@@ -17,11 +18,7 @@ export async function POST() {
     }
 
     // DB에서 치지직 연동 레코드 삭제
-    const { error: dbError } = await supabase
-      .from("connected_accounts")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("provider", "chzzk")
+    const { error: dbError } = await deleteConnectedAccount(user.id, "chzzk")
 
     if (dbError) {
       console.error("치지직 연동 해제 에러:", dbError)

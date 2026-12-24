@@ -118,7 +118,7 @@ NEXT_PUBLIC_ENABLE_CIME_CONNECT=false
 1. **기본 & Supabase**
    - `NEXT_PUBLIC_APP_URL`: OAuth 콜백 및 공유 링크 기준 호스트 주소.
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: 브라우저 및 일반 서버 요청용 공개 키.
-   - `SUPABASE_SECRET_KEY` *(서버 전용)*: RLS 우회가 필요한 계정 삭제·시스템 관리 작업(`src/lib/supabase/admin.ts`) 전용 키.
+   - `SUPABASE_SECRET_KEY` *(서버 전용)*: RLS 우회가 필요한 계정 연동 저장·해제, 계정 삭제, 시스템 관리 작업(`src/lib/supabase/admin.ts`) 전용 키.
 2. **운영 보안 & AI**
    - `ADMIN_OPS_TOKEN` *(서버 전용)*: `/api/admin/system/*` 내부 배치/운영 API의 `x-admin-token` 헤더 검증용 토큰.
    - `OAUTH_ENCRYPTION_KEY` *(서버 전용)*: 플랫폼 연동 토큰 저장 시 암호화에 사용하는 키.
@@ -159,7 +159,7 @@ src/
 │   ├── supabase/                # client.ts / server.ts / admin.ts / middleware.ts 클라이언트 분리
 │   ├── server/                  # 서버 전용 OAuth 핸들러, 암호화, 플랫폼 API 유틸
 │   └── ...                      # 대시보드·캘린더 데이터 로더, 링크 검증, 플랫폼 판별 유틸
-├── repositories/                # DB 데이터 접근 계층 (schedule.ts, streamer.ts)
+├── repositories/                # DB 데이터 접근 계층 (connected-accounts.ts)
 ├── services/                    # 외부 API 연동 및 플랫폼 어댑터 (chzzk / soop / cime)
 └── types/                       # 공통 도메인 및 Supabase 타입 정의
 
@@ -180,7 +180,7 @@ docs/                            # 운영 가이드 (qstash-scheduler.md)
 - **Supabase 클라이언트 분리**:
   - 브라우저: `src/lib/supabase/client.ts`
   - 서버(일반 요청, RLS 적용): `src/lib/supabase/server.ts`
-  - 서버(관리자·계정 삭제·배치 전용, RLS 우회): `src/lib/supabase/admin.ts`
+  - 서버(관리자·계정 연동 쓰기·계정 삭제·배치 전용, RLS 우회): `src/lib/supabase/admin.ts`
 
 ---
 
