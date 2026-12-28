@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { StreamerMultiInput } from "./streamer-multi-input"
 import type { StreamerShortInfo } from "@/types/streamer"
 import { extractScheduleFromImage } from "@/app/actions/ai-extract"
+import type { ExtractedDateNote } from "@/lib/extracted-date"
 import { UploadCloud, Image as ImageIcon, Loader2 } from "lucide-react"
 import { STREAMER_PLACEHOLDERS } from "@/config/placeholders"
 
@@ -13,6 +14,7 @@ export interface ExtractedScheduleDraft {
   id: string
   isSelected: boolean
   date: string | null
+  dateNote?: ExtractedDateNote
   startTime: string | null
   endTime: string | null
   isAllDay: boolean

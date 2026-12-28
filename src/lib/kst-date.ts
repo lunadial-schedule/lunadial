@@ -204,6 +204,23 @@ export function addKstMonths(input: DateInput, deltaMonths: number): string {
 }
 
 /**
+ * 연도 없이 월·일만 알 때, 기준일과 가장 가까운 날짜가 되는 연도를 작년·올해·내년 중에서 고른다.
+ * 간격이 같으면 뒤 연도를 고르고, 세 해 모두 없는 날짜(예: 평년 2월 29일)면 null을 반환한다.
+ */
+export function inferNearestKstYear(month: number, day: number, todayKey: string): number | null {
+  const today = parseKstDateKey(todayKey);
+  if (!today) return null;
+
+  const todayMs = Date.UTC(today.year, today.month - 1, today.day);
+  const distance = (year: number) => Math.abs(Date.UTC(year, month - 1, day) - todayMs);
+  const [nearest] = [today.year + 1, today.year, today.year - 1]
+    .filter((year) => isValidCalendarYmd(year, month, day))
+    .sort((a, b) => distance(a) - distance(b));
+
+  return nearest ?? null;
+}
+
+/**
  * 주어진 KST 날짜("YYYY-MM-DD" 또는 "YYYY-MM" 또는 ISO/Date)가 속한 월의
  * 일요일 시작 5주(35칸) 또는 6주(42칸) 월간 달력 그리드를 생성한다.
  */

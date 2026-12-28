@@ -37,30 +37,42 @@ export type ScheduleInsert = Database["public"]["Tables"]["schedules"]["Insert"]
 export type ScheduleUpdate = Database["public"]["Tables"]["schedules"]["Update"];
 
 /**
- * 일정 목록을 조회한다.
- * @param startDate - (선택) 시작일 필터
- * @param endDate - (선택) 종료일 필터
+ * AI 추출 검토 화면의 중복 경고용으로, 지정한 스트리머들의 기간 내 일정을 조회한다.
+ * @param streamerIds - 대상 스트리머 ID 목록
+ * @param startKey - 시작일 "YYYY-MM-DD" (KST, 포함)
+ * @param endKey - 종료일 "YYYY-MM-DD" (KST, 포함)
  */
-export async function getSchedules(startDate?: Date, endDate?: Date) {
+export async function getSchedulesForDuplicateCheck(streamerIds: string[], startKey: string, endKey: string) {
+  const startBounds = getKstDayBoundsIso(startKey);
+  const endBounds = getKstDayBoundsIso(endKey);
+  if (streamerIds.length === 0 || !startBounds || !endBounds) {
+    return { data: [], error: null };
+  }
+
   const supabase = await createClient();
-  
-  let query = supabase.from("schedules").select("id, title, start_time, is_all_day, streamer_id, streamer, status, categories, streamers(platform, image_url, verified_mark, verified_mark_type, channel_id, channel_handle, channel_url)").eq("is_deleted", false).order("start_time", { ascending: true });
-  
-  if (startDate) {
-    query = query.gte("start_time", startDate.toISOString());
+
+  // Supabase API max_rows(기본 1000) 제한으로 뒤쪽 일정이 빠지지 않도록 나눠서 조회한다
+  const PAGE_SIZE = 1000;
+  const allData: Pick<Schedule, "streamer_id" | "start_time" | "is_all_day">[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("schedules")
+      .select("streamer_id, start_time, is_all_day")
+      .eq("is_deleted", false)
+      .in("streamer_id", streamerIds)
+      .gte("start_time", startBounds.startIso)
+      .lte("start_time", endBounds.endIso)
+      .order("start_time", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      console.error("중복 확인용 일정 조회 에러:", error);
+      return { data: null, error: error.message };
+    }
+    allData.push(...data);
+    if (data.length < PAGE_SIZE) return { data: allData, error: null };
   }
-  
-  if (endDate) {
-    query = query.lte("start_time", endDate.toISOString());
-  }
-  
-  const { data, error } = await query;
-  if (error) {
-    console.error("일정 조회 에러:", error);
-    return { data: null, error: error.message };
-  }
-  
-  return { data, error: null };
 }
 
 /**
