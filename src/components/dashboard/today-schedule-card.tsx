@@ -19,6 +19,7 @@ import {
   getKstDayBoundsIso,
   parseDateInputMs,
 } from "@/lib/kst-date";
+import { followTodayKey } from "@/lib/home-schedule";
 
 import { getHomeSchedules, getFavoriteStreamerIdsByUserId } from "@/app/actions/schedules";
 import type { HomeSchedule } from "@/app/actions/schedules";
@@ -75,12 +76,21 @@ export function TodayScheduleCard({
   // 초기 날짜(오늘) 기준인지 추적 — 서버 데이터를 그대로 사용할지 판단
   const initialDateRef = React.useRef(true);
 
+  // 시계 동기화 시점에 "오늘"이 바뀌었는지 비교하기 위한 직전 오늘 날짜
+  const todayKeyRef = React.useRef(resolvedInitialTodayKey);
+
   // SSR과 초기 하이드레이션 시각을 일치시킨 뒤 마운트 후 실시간 시계와 동기화한다.
+  // 미리 생성된 페이지가 자정을 넘겨 전달될 수 있으므로, 오늘을 보고 있었다면 표시 날짜도 함께 옮긴다.
   React.useEffect(() => {
     const syncClock = () => {
       const now = new Date();
       setNowMs(now.getTime());
-      setTodayKey(getKstDateKey(now));
+      const prevTodayKey = todayKeyRef.current;
+      const nextTodayKey = getKstDateKey(now);
+      if (nextTodayKey === prevTodayKey) return;
+      todayKeyRef.current = nextTodayKey;
+      setTodayKey(nextTodayKey);
+      setCurrentDateKey(prev => followTodayKey(prev, prevTodayKey, nextTodayKey));
     };
     syncClock();
     const timer = setInterval(syncClock, 60_000);
@@ -113,6 +123,7 @@ export function TodayScheduleCard({
   const goPrev = () => { initialDateRef.current = false; setCurrentDateKey(prev => addKstDays(prev, -1)); };
   const goToday = () => {
     const nextTodayKey = getKstDateKey(new Date());
+    todayKeyRef.current = nextTodayKey;
     setTodayKey(nextTodayKey);
     setCurrentDateKey(nextTodayKey);
   };
@@ -169,11 +180,16 @@ export function TodayScheduleCard({
     loadData(false);
   }, [loadData]);
 
+  // 마운트 직후 표시 날짜가 바뀌어도 이전 날짜 범위로 덮어쓰지 않도록 최신 loadData를 참조한다
+  const loadDataRef = React.useRef(loadData);
+  React.useEffect(() => {
+    loadDataRef.current = loadData;
+  }, [loadData]);
+
   // SSR 캐시(unstable_cache)가 stale할 수 있으므로 마운트 후 백그라운드에서 최신 데이터 갱신
   React.useEffect(() => {
-    const timer = setTimeout(() => loadData(true), 500)
+    const timer = setTimeout(() => loadDataRef.current(true), 500)
     return () => clearTimeout(timer)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 즐겨찾기: user.id 변경 시에만 1회 조회 (auth 중복 호출 방지)
