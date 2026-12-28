@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import type { ExtractedScheduleDraft } from "./ai-extraction-form"
 import { CATEGORY_LIST } from "@/config/categories"
 import { toSafeExternalUrl } from "@/lib/safe-url"
-import { formatKstTime, getKstDateKey, getKstDayBoundsIso, getKstParts } from "@/lib/kst-date"
+import { formatKstTime, getKstDateKey, getKstDayBoundsIso } from "@/lib/kst-date"
 import { getSchedules, createSchedule } from "@/app/actions/schedules"
 import { findOrCreateStreamer } from "@/app/actions/streamers"
 import { Loader2, ArrowLeft, Plus, AlertCircle, CheckCircle2, Copy } from "lucide-react"
@@ -184,22 +184,10 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
     let successCount = 0
     let failCount = 0
 
-    const currentYear = getKstParts(new Date())?.year ?? new Date().getUTCFullYear();
-    const normalizeDateYear = (dateStr: string | null) => {
-      if (!dateStr) return null;
-      const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!match) return dateStr;
-      const [, , month, day] = match;
-      return `${currentYear}-${month}-${day}`;
-    };
-
     for (const draft of selected) {
-      // 강제 연도 보정 (최종 저장 직전)
-      const finalDate = normalizeDateYear(draft.date) || draft.date;
-
       const startTimeStr = draft.isAllDay 
-        ? `${finalDate}T00:00:00` 
-        : `${finalDate}T${draft.startTime || "00:00"}:00`
+        ? `${draft.date}T00:00:00` 
+        : `${draft.date}T${draft.startTime || "00:00"}:00`
 
       const { error } = await createSchedule({
         title: draft.title,
