@@ -14,6 +14,8 @@ export interface NavItem {
   icon: LucideIcon
   /** exact: true이면 정확히 일치할 때만 활성, false이면 하위 경로 포함 */
   exact?: boolean
+  /** false이면 링크가 화면에 보여도 미리 불러오지 않는다 */
+  prefetch?: false
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -35,6 +37,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "즐겨찾기",
     href: "/favorites",
     icon: Star,
+    // middleware에서 세션을 확인하는 경로라, 미리 불러오면 브라우저의 토큰 갱신과 겹쳐 같은 세션을 두 번 갱신할 수 있다
+    prefetch: false,
   },
 ] as const
 

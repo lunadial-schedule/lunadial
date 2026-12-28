@@ -195,7 +195,7 @@ export default function AccountSettingsPage() {
                     className="h-auto p-0 text-muted-foreground hover:text-foreground"
                     asChild
                   >
-                    <Link href="/favorites">
+                    <Link href="/favorites" prefetch={false}>
                       전체 목록 관리 <ArrowRight className="ml-1 h-3 w-3" />
                     </Link>
                   </Button>

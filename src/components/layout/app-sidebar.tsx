@@ -189,6 +189,7 @@ export function AppSidebar({
                 <TooltipTrigger asChild>
                   <Link
                     href={item.href}
+                    prefetch={item.prefetch}
                     aria-label={item.label}
                     aria-current={active ? "page" : undefined}
                     className={cn(
@@ -212,6 +213,7 @@ export function AppSidebar({
             <Link
               key={item.id}
               href={item.href}
+              prefetch={item.prefetch}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex h-10 w-full items-center gap-3 rounded-lg pl-[13px] pr-3 text-sm transition-colors overflow-hidden",

@@ -13,8 +13,10 @@ import { usePathname, useRouter } from "next/navigation"
 import { LogIn, LogOut, Plus, Search, Settings, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { getAuthViewStatus, getUserDisplayName } from "@/lib/auth-view"
 import { cn } from "@/lib/utils"
 import { NAV_ITEMS, isNavItemActive } from "@/config/navigation"
+import { AuthPlaceholder } from "@/components/layout/auth-placeholder"
 import { BrandLogo } from "@/components/layout/brand-logo"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -42,7 +44,7 @@ export function MobileMenuOverlay({
 }: MobileMenuOverlayProps) {
   const pathname = usePathname()
   const router = useRouter()
-  const { user, profile } = useAuth()
+  const { user, profile, isSessionLoading } = useAuth()
   const supabase = React.useMemo(() => createClient(), [])
 
   // 라우트 이동 시 자동으로 전체화면 메뉴 닫기
@@ -78,14 +80,19 @@ export function MobileMenuOverlay({
 
   if (!open) return null
 
-  const displayName =
-    profile?.nickname || user?.user_metadata?.name || "사용자"
+  const displayName = getUserDisplayName({
+    nickname: profile?.nickname,
+    metadataName: user?.user_metadata?.name,
+    email: user?.email,
+  })
   const avatarSrc =
     profile?.avatar_url ||
     user?.user_metadata?.avatar_url ||
     user?.user_metadata?.picture ||
     ""
-  const fallbackChar = displayName ? displayName.slice(0, 1).toUpperCase() : "U"
+  const fallbackChar = displayName.slice(0, 1).toUpperCase()
+
+  const authStatus = getAuthViewStatus({ hasUser: !!user, isSessionLoading })
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -179,6 +186,7 @@ export function MobileMenuOverlay({
               <Link
                 key={item.id}
                 href={item.href}
+                prefetch={item.prefetch}
                 onClick={onClose}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -239,6 +247,8 @@ export function MobileMenuOverlay({
               </Button>
             </div>
           </div>
+        ) : authStatus === "checking" ? (
+          <AuthPlaceholder className="h-11 w-full rounded-xl" />
         ) : (
           <Button asChild className="w-full h-11 rounded-xl font-semibold gap-2">
             <Link href="/login" onClick={onClose}>
