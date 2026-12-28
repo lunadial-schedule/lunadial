@@ -3,8 +3,8 @@
 /**
  * 곧 시작 카드 — 다음 방송 예정 일정 표시
  *
- * 서버에서 전달받은 초기 데이터(initialEvents)를 사용하여
- * 초기 로드 시 추가 fetch 없이 즉시 렌더한다.
+ * 서버에서 전달받은 초기 데이터(initialEvents)로 즉시 렌더하고,
+ * 미리 생성된 페이지가 오래됐을 수 있으므로 마운트 후 1회 다시 조회한다.
  */;
 
 import * as React from "react";
@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { parseISO, isAfter, addHours, formatDistanceStrict } from "date-fns";
 import { ko } from "date-fns/locale";
 import { formatKstTime, parseDateInputMs } from "@/lib/kst-date";
+import { filterNotStarted } from "@/lib/home-schedule";
 import Link from "next/link";
 import type { HomeSchedule } from "@/app/actions/schedules";
 import { ScheduleDetailDrawer } from "@/components/schedule-detail-drawer";
@@ -69,23 +70,33 @@ export function UpNextCard({ initialEvents = [], initialNowIso }: UpNextCardProp
     setIsDetailOpen(true);
   };
 
-  // 서버에서 초기 데이터가 전달되므로 클라이언트 fetch는 불필요
-  // schedulesUpdated 이벤트에만 반응하여 데이터 갱신
+  const lastRequestIdRef = React.useRef(0);
+
   React.useEffect(() => {
-    const handleUpdate = async () => {
-      const { getHomeSchedules } = await import("@/app/actions/schedules");
-      const now = new Date();
-      const end = addHours(now, 24);
-      const { data } = await getHomeSchedules(now, end);
-      if (data) {
-        const upcoming = data.filter(e => isAfter(parseISO(e.start_time), now) && e.status !== "canceled").slice(0, 10);
+    const loadUpcoming = async (canceled: "include" | "exclude") => {
+      const requestId = ++lastRequestIdRef.current;
+      try {
+        const { getHomeSchedules } = await import("@/app/actions/schedules");
+        const now = new Date();
+        const { data } = await getHomeSchedules(now, addHours(now, 24));
+        if (!data || requestId !== lastRequestIdRef.current) return;
+        const upcoming = data.filter(e => isAfter(parseISO(e.start_time), now) && (canceled === "include" || e.status !== "canceled")).slice(0, 10);
         setEvents(upcoming);
+      } catch (e) {
+        console.error("[UpNextCard] Load Error:", e);
       }
     };
-    
+
+    // 서버 초기 목록(취소 일정 포함)과 같은 기준으로 다시 조회해 화면 구성이 달라지지 않게 한다
+    loadUpcoming("include");
+
+    const handleUpdate = () => loadUpcoming("exclude");
     window.addEventListener("schedulesUpdated", handleUpdate);
     return () => window.removeEventListener("schedulesUpdated", handleUpdate);
   }, []);
+
+  // 재조회가 끝나기 전이나 실패한 경우에도 이미 시작한 일정이 보이지 않게 한다
+  const visibleEvents = filterNotStarted(events, nowMs);
 
   return (
     <>
@@ -102,7 +113,7 @@ export function UpNextCard({ initialEvents = [], initialNowIso }: UpNextCardProp
             <div className="flex-1 flex items-center justify-center p-4 text-center text-xs text-muted-foreground animate-pulse">
               일정을 불러오는 중입니다...
             </div>
-          ) : events.length === 0 ? (
+          ) : visibleEvents.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-muted/5">
               <span className="text-sm font-medium text-muted-foreground mb-1">다가오는 일정이 없습니다</span>
               <span className="text-[11px] text-muted-foreground/70 mb-4">현재로부터 24시간 이내에 예정된 일정이 없어요.</span>
@@ -112,7 +123,7 @@ export function UpNextCard({ initialEvents = [], initialNowIso }: UpNextCardProp
             </div>
           ) : (
             <div className="flex-1 flex flex-col p-2.5 md:p-3 gap-1.5 min-h-0">
-              {events.map((event) => {
+              {visibleEvents.map((event) => {
                 const startMs = parseDateInputMs(event.start_time) ?? 0;
                 const isWithinOneHour =
                   event.status !== "canceled" &&
