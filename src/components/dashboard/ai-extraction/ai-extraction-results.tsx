@@ -21,10 +21,8 @@ import { useAuth } from "@/components/providers/auth-provider"
 const DUPLICATE_REASON = "동일한 시간에 일정이 있어 자동 선택 해제되었습니다."
 
 function getDateNoteMessage(draft: ExtractedScheduleDraft): string | null {
-  const year = draft.date?.slice(0, 4)
-  if (draft.dateNote === "year_inferred") return `이미지에 연도가 없어 ${year}년으로 추정했어요. 연도를 확인해주세요.`
-  if (draft.dateNote === "year_far") return `이미지의 연도(${year}년)가 예상한 연도와 달라요. 맞으면 직접 선택해주세요.`
-  return null
+  if (draft.dateNote !== "year_inferred") return null
+  return `연도 확인 필요: 이미지에서 연도를 알 수 없어 ${draft.date?.slice(0, 4)}년으로 추정했어요. 맞으면 직접 선택해주세요.`
 }
 
 /** 중복 여부가 바뀐 경우에만 표시를 갱신하고, 새로 중복이 되면 선택을 해제한다. */

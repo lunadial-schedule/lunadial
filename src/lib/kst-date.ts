@@ -224,6 +224,28 @@ export function inferScheduleKstYear(month: number, day: number, todayKey: strin
 }
 
 /**
+ * 작년·올해·내년 중 해당 월·일의 요일이 일치하는 연도를 찾는다.
+ * 일치하는 연도가 정확히 하나가 아니면 null을 반환한다.
+ * @param weekday 0(일)..6(토)
+ */
+export function findKstYearByWeekday(
+  month: number,
+  day: number,
+  weekday: number,
+  todayKey: string
+): number | null {
+  const today = parseKstDateKey(todayKey);
+  if (!today) return null;
+
+  const matches = [today.year - 1, today.year, today.year + 1].filter(
+    (candidate) =>
+      isValidCalendarYmd(candidate, month, day) &&
+      new Date(Date.UTC(candidate, month - 1, day)).getUTCDay() === weekday
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/**
  * 주어진 KST 날짜("YYYY-MM-DD" 또는 "YYYY-MM" 또는 ISO/Date)가 속한 월의
  * 일요일 시작 5주(35칸) 또는 6주(42칸) 월간 달력 그리드를 생성한다.
  */
