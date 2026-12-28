@@ -79,12 +79,16 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 2. streamerName
 - 반드시 사용자 후보 목록 안에서만 선택하라. 1명이면 무조건 그 이름을 사용하라.
 
-3. year / month / day
-- 각각 숫자로 반환하라. (예: 12월 25일 → "month": 12, "day": 25)
+3. year / month / day / weekday
+- year, month, day는 각각 숫자로 반환하라. (예: 12월 25일 → "month": 12, "day": 25)
 - year는 이미지에 연도가 적혀 있을 때만 네 자리 숫자로 반환하라. ('26년처럼 두 자리로 적혀 있으면 2026)
 - 이미지에 연도가 없으면 year는 반드시 null로 반환하라. 현재 날짜를 보고 연도를 추정하지 말라.
 - 이미지에 적힌 연도는 과거여도 고치지 말고 그대로 반환하라.
 - 월/일 정보가 명확하지 않으면 month와 day를 null 처리하라.
+- weekday는 그 일정의 날짜에 표시된 요일을 이미지에 적힌 글자 그대로 반환하라. (예: "금", "金", "Fri")
+- 요일이 표의 머리글이나 날짜 옆에 적혀 있으면 그 칸의 일정에 모두 적용하라.
+- 이미지에 요일이 없으면 weekday는 반드시 null로 반환하라. 날짜로 요일을 계산하거나 추측하지 말라.
+- 이미지의 요일이 월/일과 맞지 않아 보여도 고치지 말고 그대로 반환하라.
 
 4. startTime / endTime
 - HH:mm 24시간 형식으로 반환하라.
@@ -108,6 +112,7 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
     "year": null,
     "month": 12,
     "day": 25,
+    "weekday": "금",
     "startTime": "19:00",
     "endTime": null,
     "isAllDay": false,
@@ -195,7 +200,7 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 
       return {
         id: `ai-extracted-${Date.now()}-${index}`,
-        isSelected: status === "ready" && dateNote !== "year_far", // 이미지의 연도가 추정 연도와 다른 일정은 사용자가 직접 선택하게 한다
+        isSelected: status === "ready" && !dateNote, // 연도를 추정했거나 적힌 연도가 예상과 다른 일정은 사용자가 확인하고 직접 선택하게 한다
         title: item.title || "방송 예정",
         streamerName: item.streamerName || streamers[0] || "",
         date: normalizedDate,
