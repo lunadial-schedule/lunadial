@@ -203,21 +203,24 @@ export function addKstMonths(input: DateInput, deltaMonths: number): string {
   return `${targetYear}-${pad2(targetMonth)}-${pad2(targetDay)}`;
 }
 
+/** 연도를 추정할 때 지난 일정으로 인정하는 최대 일수 */
+const YEAR_INFERENCE_LOOKBACK_DAYS = 60;
+
 /**
- * 연도 없이 월·일만 알 때, 기준일과 가장 가까운 날짜가 되는 연도를 작년·올해·내년 중에서 고른다.
- * 간격이 같으면 뒤 연도를 고르고, 세 해 모두 없는 날짜(예: 평년 2월 29일)면 null을 반환한다.
+ * 연도 없이 월·일만 알 때 작년·올해·내년 중에서 연도를 고른다.
+ * 일정표는 대부분 앞으로의 일정이므로, 기준일 60일 전 이후에 처음 오는 날짜의 연도를 쓴다.
+ * 조건에 맞는 유효한 날짜가 없으면(예: 평년 2월 29일) null을 반환한다.
  */
-export function inferNearestKstYear(month: number, day: number, todayKey: string): number | null {
+export function inferScheduleKstYear(month: number, day: number, todayKey: string): number | null {
   const today = parseKstDateKey(todayKey);
   if (!today) return null;
 
-  const todayMs = Date.UTC(today.year, today.month - 1, today.day);
-  const distance = (year: number) => Math.abs(Date.UTC(year, month - 1, day) - todayMs);
-  const [nearest] = [today.year + 1, today.year, today.year - 1]
-    .filter((year) => isValidCalendarYmd(year, month, day))
-    .sort((a, b) => distance(a) - distance(b));
-
-  return nearest ?? null;
+  const earliestMs = Date.UTC(today.year, today.month - 1, today.day - YEAR_INFERENCE_LOOKBACK_DAYS);
+  const year = [today.year - 1, today.year, today.year + 1].find(
+    (candidate) =>
+      isValidCalendarYmd(candidate, month, day) && Date.UTC(candidate, month - 1, day) >= earliestMs
+  );
+  return year ?? null;
 }
 
 /**

@@ -195,7 +195,7 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 
       return {
         id: `ai-extracted-${Date.now()}-${index}`,
-        isSelected: status === "ready" && dateNote !== "year_far", // 연도가 오늘과 먼 일정은 사용자가 직접 선택하게 한다
+        isSelected: status === "ready" && dateNote !== "year_far", // 이미지의 연도가 추정 연도와 다른 일정은 사용자가 직접 선택하게 한다
         title: item.title || "방송 예정",
         streamerName: item.streamerName || streamers[0] || "",
         date: normalizedDate,

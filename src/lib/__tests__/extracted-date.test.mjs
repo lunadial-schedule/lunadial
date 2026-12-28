@@ -14,7 +14,7 @@ registerHooks({
   },
 });
 
-const { getKstDateKey, inferNearestKstYear } = await import("../kst-date.ts");
+const { getKstDateKey, inferScheduleKstYear } = await import("../kst-date.ts");
 const { resolveExtractedDate } = await import("../extracted-date.ts");
 const { getDraftDateRange, isDuplicateDraft, toStartTimeIso } = await import(
   "../../components/dashboard/ai-extraction/draft-utils.ts"
@@ -23,8 +23,8 @@ const { getDraftDateRange, isDuplicateDraft, toStartTimeIso } = await import(
 const DEC_31_2359 = getKstDateKey("2026-12-31T23:59:00+09:00");
 const JAN_01_0001 = getKstDateKey("2027-01-01T00:01:00+09:00");
 
-describe("inferNearestKstYear (연도 추정)", () => {
-  it("오늘과 가장 가까운 연도를 고른다", () => {
+describe("inferScheduleKstYear (연도 추정)", () => {
+  it("60일 전 이후에 처음 오는 날짜의 연도를 고른다", () => {
     const cases = [
       [12, 20, "2027-01-15", 2026],
       [1, 3, DEC_31_2359, 2027],
@@ -33,17 +33,24 @@ describe("inferNearestKstYear (연도 추정)", () => {
       [12, 31, DEC_31_2359, 2026],
       [6, 20, "2026-06-15", 2026],
       [5, 1, "2026-06-15", 2026],
+      [12, 20, "2026-06-15", 2026],
+      [9, 10, "2026-03-01", 2026],
+      [4, 16, "2026-06-15", 2026], // 정확히 60일 전
+      [4, 15, "2026-06-15", 2027], // 61일 전
+      [11, 16, "2027-01-15", 2026], // 연도를 넘어 정확히 60일 전
+      [11, 15, "2027-01-15", 2027], // 연도를 넘어 61일 전
     ];
     for (const [month, day, today, year] of cases) {
-      assert.equal(inferNearestKstYear(month, day, today), year, `${today} → ${month}/${day}`);
+      assert.equal(inferScheduleKstYear(month, day, today), year, `${today} → ${month}/${day}`);
     }
   });
 
   it("2월 29일은 윤년만 고르고, 없는 날짜는 null이다", () => {
-    assert.equal(inferNearestKstYear(2, 29, "2028-02-20"), 2028);
-    assert.equal(inferNearestKstYear(2, 29, "2026-02-20"), null);
-    assert.equal(inferNearestKstYear(2, 30, "2027-01-15"), null);
-    assert.equal(inferNearestKstYear(13, 1, "2027-01-15"), null);
+    assert.equal(inferScheduleKstYear(2, 29, "2028-02-20"), 2028);
+    assert.equal(inferScheduleKstYear(2, 29, "2027-12-31"), 2028);
+    assert.equal(inferScheduleKstYear(2, 29, "2026-02-20"), null);
+    assert.equal(inferScheduleKstYear(2, 30, "2027-01-15"), null);
+    assert.equal(inferScheduleKstYear(13, 1, "2027-01-15"), null);
   });
 });
 
@@ -62,6 +69,14 @@ describe("resolveExtractedDate (AI가 읽은 날짜 처리)", () => {
         dateNote: "year_far",
       });
     }
+  });
+
+  it("한 해의 중간에도 같은 규칙으로 적힌 연도를 판단한다", () => {
+    assert.deepEqual(resolveExtractedDate({ year: 2026, month: 12, day: 20 }, "2026-06-15"), { date: "2026-12-20" });
+    assert.deepEqual(resolveExtractedDate({ year: 2025, month: 12, day: 20 }, "2026-06-15"), {
+      date: "2025-12-20",
+      dateNote: "year_far",
+    });
   });
 
   it("없는 날짜나 잘못된 값은 비운다", () => {
