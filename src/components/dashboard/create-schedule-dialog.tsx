@@ -15,6 +15,7 @@ import { Plus, AlertCircle, ExternalLink, Info } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import { getTimeFromInput, toggleAllDayInput } from "@/lib/schedule-time-input";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { TITLE_PLACEHOLDERS, STREAMER_PLACEHOLDERS } from "@/config/placeholders";
@@ -57,6 +58,8 @@ export function CreateScheduleDialog({ isMobileTrigger = false, hideTrigger = fa
   const [isAllDay, setIsAllDay] = React.useState(true);
   const [selectedCats, setSelectedCats] = React.useState<string[]>([]);
   const [startTime, setStartTime] = React.useState("");
+  // "하루 종일"을 껐을 때 되돌릴 시간. 없으면 현재 시각을 쓴다.
+  const lastTimeRef = React.useRef<string | null>(null);
   
   // 스트리머 입력 관리를 위한 상태
   const [streamer, setStreamer] = React.useState<StreamerShortInfo | null>(null);
@@ -70,6 +73,7 @@ export function CreateScheduleDialog({ isMobileTrigger = false, hideTrigger = fa
     if (open) {
       setIsAllDay(true);
       setStartTime(format(new Date(), "yyyy-MM-dd"));
+      lastTimeRef.current = null;
       setSelectedCats([]);
       setErrorMsg(null);
       setDuplicateInfo(null);
@@ -95,11 +99,9 @@ export function CreateScheduleDialog({ isMobileTrigger = false, hideTrigger = fa
 
   const handleAllDayChange = (checked: boolean) => {
     setIsAllDay(checked);
-    if (checked) {
-      setStartTime(format(new Date(), "yyyy-MM-dd"));
-    } else {
-      setStartTime(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
-    }
+    if (checked) lastTimeRef.current = getTimeFromInput(startTime) ?? lastTimeRef.current;
+    const time = lastTimeRef.current ?? format(new Date(), "HH:mm");
+    setStartTime(toggleAllDayInput(startTime, checked, time));
   };
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {

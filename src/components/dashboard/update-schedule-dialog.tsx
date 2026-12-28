@@ -15,6 +15,7 @@ import Link from "next/link";
 import { AlertCircle, Info } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { format, parseISO } from "date-fns";
+import { getTimeFromInput, toggleAllDayInput } from "@/lib/schedule-time-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { StreamerSelector } from "./streamer-selector";
@@ -42,6 +43,8 @@ export function UpdateScheduleDialog({ schedule, open, onOpenChange, onSuccess }
   const [selectedCats, setSelectedCats] = React.useState<string[]>([]);
   const [isAllDay, setIsAllDay] = React.useState<boolean>(false);
   const [startTime, setStartTime] = React.useState("");
+  // "하루 종일"을 껐을 때 되돌릴 시간. 없으면 현재 시각을 쓴다.
+  const lastTimeRef = React.useRef<string | null>(null);
   const [streamer, setStreamer] = React.useState<StreamerShortInfo | null>(null);
 
   React.useEffect(() => {
@@ -50,8 +53,11 @@ export function UpdateScheduleDialog({ schedule, open, onOpenChange, onSuccess }
       setIsAllDay(schedule.is_all_day || false);
       if (schedule.is_all_day) {
         setStartTime(schedule.start_time ? format(parseISO(schedule.start_time), "yyyy-MM-dd") : "");
+        lastTimeRef.current = null;
       } else {
-        setStartTime(schedule.start_time ? format(parseISO(schedule.start_time), "yyyy-MM-dd'T'HH:mm") : "");
+        const initialInput = schedule.start_time ? format(parseISO(schedule.start_time), "yyyy-MM-dd'T'HH:mm") : "";
+        setStartTime(initialInput);
+        lastTimeRef.current = getTimeFromInput(initialInput);
       }
       setStreamer(schedule.streamer_id ? { id: schedule.streamer_id, name: schedule.streamer || "" } : null);
       setErrorMsg(null);
@@ -63,11 +69,9 @@ export function UpdateScheduleDialog({ schedule, open, onOpenChange, onSuccess }
 
   const handleAllDayChange = (checked: boolean) => {
     setIsAllDay(checked);
-    if (checked) {
-      setStartTime(format(new Date(), "yyyy-MM-dd"));
-    } else {
-      setStartTime(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
-    }
+    if (checked) lastTimeRef.current = getTimeFromInput(startTime) ?? lastTimeRef.current;
+    const time = lastTimeRef.current ?? format(new Date(), "HH:mm");
+    setStartTime(toggleAllDayInput(startTime, checked, time));
   };
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
