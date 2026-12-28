@@ -13,9 +13,11 @@ import { usePathname, useRouter } from "next/navigation"
 import { ChevronsUpDown, LogIn, LogOut, Settings } from "lucide-react"
 import { toast } from "sonner"
 
+import { getAuthViewStatus, getUserDisplayName } from "@/lib/auth-view"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
 import { useAuth } from "@/components/providers/auth-provider"
+import { AuthPlaceholder } from "@/components/layout/auth-placeholder"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -43,7 +45,7 @@ export function UserMenu({
   dropdownSide = "bottom",
   dropdownAlign = "end",
 }: UserMenuProps) {
-  const { user, profile } = useAuth()
+  const { user, profile, isSessionLoading } = useAuth()
   const supabase = React.useMemo(() => createClient(), [])
   const router = useRouter()
   const pathname = usePathname()
@@ -60,14 +62,27 @@ export function UserMenu({
     }
   }
 
-  const displayName =
-    profile?.nickname || user?.user_metadata?.name || "사용자"
+  const displayName = getUserDisplayName({
+    nickname: profile?.nickname,
+    metadataName: user?.user_metadata?.name,
+    email: user?.email,
+  })
   const avatarSrc =
     profile?.avatar_url ||
     user?.user_metadata?.avatar_url ||
     user?.user_metadata?.picture ||
     ""
-  const fallbackChar = displayName ? displayName.slice(0, 1).toUpperCase() : "U"
+  const fallbackChar = displayName.slice(0, 1).toUpperCase()
+
+  if (getAuthViewStatus({ hasUser: !!user, isSessionLoading }) === "checking") {
+    return (
+      <AuthPlaceholder
+        className={
+          variant === "avatar" ? "h-8 px-3 rounded-lg" : "h-10 w-full rounded-lg overflow-hidden"
+        }
+      />
+    )
+  }
 
   if (!user) {
     if (variant === "sidebar-collapsed") {

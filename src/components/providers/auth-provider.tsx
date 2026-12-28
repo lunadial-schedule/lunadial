@@ -19,21 +19,22 @@ import { useRouter } from "next/navigation"
 interface AuthContextValue {
   user: User | null
   profile: { nickname: string | null; avatar_url: string | null } | null
-  isLoading: boolean
+  /** 세션이 있는지 확인하는 중인지 여부. 프로필 조회는 기다리지 않는다. */
+  isSessionLoading: boolean
   refreshProfile: () => Promise<void>
 }
 
 const AuthContext = React.createContext<AuthContextValue>({
   user: null,
   profile: null,
-  isLoading: true,
+  isSessionLoading: true,
   refreshProfile: async () => {},
 })
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<User | null>(null)
   const [profile, setProfile] = React.useState<AuthContextValue['profile']>(null)
-  const [isLoading, setIsLoading] = React.useState(true)
+  const [isSessionLoading, setIsSessionLoading] = React.useState(true)
   const router = useRouter()
   const supabase = React.useMemo(() => createClient(), [])
 
@@ -61,17 +62,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, fetchProfile])
 
   React.useEffect(() => {
-    // 1단계: getSession()으로 로컬 세션을 즉시 읽어 UI를 빠르게 표시
-    // getSession()은 로컬 스토리지/쿠키에서 읽으므로 서버 왕복 불필요 (< 1ms)
+    // 1단계: getSession()으로 저장된 세션을 읽어 UI를 먼저 표시
+    // 토큰이 유효하면 서버 왕복이 없지만, 만료됐으면 토큰 갱신이 끝날 때까지 몇 초 걸릴 수 있다
     supabase.auth.getSession()
       .then(({ data: { session } }) => {
         const sessionUser = session?.user ?? null
         if (sessionUser) {
           setUser(sessionUser)
-          fetchProfile(sessionUser.id).finally(() => setIsLoading(false))
-        } else {
-          setIsLoading(false)
+          fetchProfile(sessionUser.id)
         }
+        // 프로필 조회가 느려도 로그인 상태는 바로 보여준다
+        setIsSessionLoading(false)
 
         // 2단계: 백그라운드에서 getUser()로 서버 검증 (토큰 유효성 확인)
         // 세션이 만료/무효화된 경우에만 user 상태를 업데이트
@@ -102,7 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch((err) => {
         // getSession() 비동기 실패 방지
         console.warn("Supabase getSession failed silently:", err)
-        setIsLoading(false)
+        setIsSessionLoading(false)
       })
 
     // 인증 상태 변경 구독 (로그인/로그아웃/토큰 갱신)
@@ -130,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe()
   }, [supabase, fetchProfile])
 
-  const value = React.useMemo(() => ({ user, profile, isLoading, refreshProfile }), [user, profile, isLoading, refreshProfile])
+  const value = React.useMemo(() => ({ user, profile, isSessionLoading, refreshProfile }), [user, profile, isSessionLoading, refreshProfile])
 
   return (
     <AuthContext.Provider value={value}>
