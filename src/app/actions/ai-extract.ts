@@ -4,7 +4,8 @@ import type { ExtractedScheduleDraft } from "@/components/dashboard/ai-extractio
 import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import { getCategoryByLabel, CATEGORIES } from "@/config/categories"
 import { getServerUser } from "@/lib/auth/server-user"
-import { getKstParts } from "@/lib/kst-date"
+import { resolveExtractedDate } from "@/lib/extracted-date"
+import { getKstDateKey, getKstParts } from "@/lib/kst-date"
 
 /**
  * AI 추출 Server Action (Gemini API 사용)
@@ -38,7 +39,9 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
     const base64Image = Buffer.from(bytes).toString("base64")
     const imageMimeType = image.type || "image/png"
 
-    const kstNow = getKstParts(new Date())
+    const now = new Date()
+    const todayKey = getKstDateKey(now)
+    const kstNow = getKstParts(now)
     if (!kstNow) {
       throw new Error("현재 한국 시각을 계산할 수 없습니다.")
     }
@@ -54,7 +57,7 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 
 [현재 시점 정보]
 - 시스템의 현재 날짜(오늘): ${currentYear}년 ${currentMonth}월 ${currentDay}일
-- 이 정보를 바탕으로 "오늘, 내일, 모레, 이번주 금요일" 같은 상대적 시간 표현을 정확한 절대 날짜(YYYY-MM-DD)로 변환하라.
+- 이 정보를 바탕으로 "오늘, 내일, 모레, 이번주 금요일" 같은 상대적 시간 표현을 정확한 월/일로 변환하라.
 
 [중요 원칙]
 1. 추출 작업만 수행하라. 해석, 요약, 문장 작성 등은 하지 말라.
@@ -76,19 +79,19 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 2. streamerName
 - 반드시 사용자 후보 목록 안에서만 선택하라. 1명이면 무조건 그 이름을 사용하라.
 
-3. date
-- 반드시 YYYY-MM-DD 형식으로 반환하라.
-- 날짜의 연도(Year)가 이미지에 없으면 무조건 현재 연도(${currentYear})를 사용하라. 
-  (단, 12월에 다음 해 1월 일정이 올라오는 등 문맥상 명백히 다음 해 라면 ${currentYear + 1}년으로 보완하라.)
-- 과거 연도(예: 2023, 2024 등)를 임의로 추정하지 말라.
-- 월/일 정보가 명확하지 않으면 null 처리하라.
+3. year / month / day
+- 각각 숫자로 반환하라. (예: 12월 25일 → "month": 12, "day": 25)
+- year는 이미지에 연도가 적혀 있을 때만 네 자리 숫자로 반환하라. ('26년처럼 두 자리로 적혀 있으면 2026)
+- 이미지에 연도가 없으면 year는 반드시 null로 반환하라. 현재 날짜를 보고 연도를 추정하지 말라.
+- 이미지에 적힌 연도는 과거여도 고치지 말고 그대로 반환하라.
+- 월/일 정보가 명확하지 않으면 month와 day를 null 처리하라.
 
 4. startTime / endTime
 - HH:mm 24시간 형식으로 반환하라.
 - 명확히 알 수 없으면 반드시 null로 반환하라. ("미정", "아침" 같은 문자열 사용 불가)
 
 5. isAllDay
-- date는 있지만 startTime이 없으면 true, 있으면 false. date가 null이면 false.
+- month와 day는 있지만 startTime이 없으면 true, 있으면 false. month나 day가 null이면 false.
 
 6. categories
 - "토크", "게임", "합방", "콘텐츠", "대회", "음악/노래", "광고", "같이보기" 중 선택. 모르면 ["토크"]
@@ -102,7 +105,9 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
   {
     "title": "마인크래프트 대규모 합방",
     "streamerName": "풍월량",
-    "date": "${currentYear}-01-01",
+    "year": null,
+    "month": 12,
+    "day": 25,
     "startTime": "19:00",
     "endTime": null,
     "isAllDay": false,
@@ -156,29 +161,10 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
       return { data: [] }
     }
 
-    // 과도한 연도 강제 덮어쓰기 논리 제거
-    // AI가 현재 시점을 기반으로 똑똑하게 뱉었다고 가정하되, 매우 오래된 과거(2년 전 등)로 환각하면 현재 연도로 보정
-    const normalizeDateYearSafely = (dateStr: string | null) => {
-      if (!dateStr) return null;
-      const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!match) return dateStr;
-      
-      const parsedYear = parseInt(match[1], 10);
-      const month = match[2];
-      const day = match[3];
-      
-      if (parsedYear < currentYear - 1) {
-        return `${currentYear}-${month}-${day}`;
-      }
-      return dateStr;
-    }
-
     // 프론트의 ExtractedScheduleDraft 형식으로 매핑
-    const drafts: ExtractedScheduleDraft[] = parsedData.map((item, index) => {
-      
-      // 안전한 강제 연도 보정 적용
-      const normalizedDate = normalizeDateYearSafely(item.date) || null;
-      
+    const drafts: ExtractedScheduleDraft[] = parsedData.filter(item => item && typeof item === "object").map((item, index) => {
+      const { date: normalizedDate, dateNote } = resolveExtractedDate(item, todayKey)
+
       const hasDate = !!normalizedDate
       const hasTitle = !!item.title && item.title !== "방송 예정"
       const hasStreamer = !!item.streamerName
@@ -209,10 +195,11 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 
       return {
         id: `ai-extracted-${Date.now()}-${index}`,
-        isSelected: status === "ready", // ready 상태일 때만 기본으로 선택 처리
+        isSelected: status === "ready" && dateNote !== "year_far", // 이미지의 연도가 추정 연도와 다른 일정은 사용자가 직접 선택하게 한다
         title: item.title || "방송 예정",
         streamerName: item.streamerName || streamers[0] || "",
         date: normalizedDate,
+        dateNote,
         startTime: item.startTime || null,
         endTime: item.endTime || null,
         isAllDay: item.isAllDay === true || forceAllDay,

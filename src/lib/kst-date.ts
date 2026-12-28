@@ -203,6 +203,26 @@ export function addKstMonths(input: DateInput, deltaMonths: number): string {
   return `${targetYear}-${pad2(targetMonth)}-${pad2(targetDay)}`;
 }
 
+/** 연도를 추정할 때 지난 일정으로 인정하는 최대 일수 */
+const YEAR_INFERENCE_LOOKBACK_DAYS = 60;
+
+/**
+ * 연도 없이 월·일만 알 때 작년·올해·내년 중에서 연도를 고른다.
+ * 일정표는 대부분 앞으로의 일정이므로, 기준일 60일 전 이후에 처음 오는 날짜의 연도를 쓴다.
+ * 조건에 맞는 유효한 날짜가 없으면(예: 평년 2월 29일) null을 반환한다.
+ */
+export function inferScheduleKstYear(month: number, day: number, todayKey: string): number | null {
+  const today = parseKstDateKey(todayKey);
+  if (!today) return null;
+
+  const earliestMs = Date.UTC(today.year, today.month - 1, today.day - YEAR_INFERENCE_LOOKBACK_DAYS);
+  const year = [today.year - 1, today.year, today.year + 1].find(
+    (candidate) =>
+      isValidCalendarYmd(candidate, month, day) && Date.UTC(candidate, month - 1, day) >= earliestMs
+  );
+  return year ?? null;
+}
+
 /**
  * 주어진 KST 날짜("YYYY-MM-DD" 또는 "YYYY-MM" 또는 ISO/Date)가 속한 월의
  * 일요일 시작 5주(35칸) 또는 6주(42칸) 월간 달력 그리드를 생성한다.

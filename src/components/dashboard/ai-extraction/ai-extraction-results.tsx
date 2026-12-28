@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge"
 import type { ExtractedScheduleDraft } from "./ai-extraction-form"
 import { CATEGORY_LIST } from "@/config/categories"
 import { toSafeExternalUrl } from "@/lib/safe-url"
-import { formatKstTime, getKstDateKey, getKstDayBoundsIso } from "@/lib/kst-date"
-import { getSchedules, createSchedule } from "@/app/actions/schedules"
+import { getKstDateKey } from "@/lib/kst-date"
+import { getDraftDateRange, isDuplicateDraft, toStartTimeIso, type ExistingSchedule } from "./draft-utils"
+import { getSchedulesForDuplicateCheck, createSchedule } from "@/app/actions/schedules"
 import { findOrCreateStreamer } from "@/app/actions/streamers"
 import { Loader2, ArrowLeft, Plus, AlertCircle, CheckCircle2, Copy } from "lucide-react"
 import { toast } from "sonner"
@@ -17,16 +18,22 @@ import { StreamerSelector } from "../streamer-selector"
 import type { StreamerShortInfo } from "@/types/streamer"
 import { useAuth } from "@/components/providers/auth-provider"
 
-// Types to match DB format roughly
-interface MinSchedule {
-  id: string
-  title: string
-  streamer: string
-  start_time: string
-  is_all_day: boolean | null
-  sourceImageUrl?: string | null
-  status: "ready" | "needs_review" | "incomplete" | "duplicate" | "manual"
-  confidence?: number | null
+const DUPLICATE_REASON = "동일한 시간에 일정이 있어 자동 선택 해제되었습니다."
+
+function getDateNoteMessage(draft: ExtractedScheduleDraft): string | null {
+  const year = draft.date?.slice(0, 4)
+  if (draft.dateNote === "year_inferred") return `이미지에 연도가 없어 ${year}년으로 추정했어요. 연도를 확인해주세요.`
+  if (draft.dateNote === "year_far") return `이미지의 연도(${year}년)가 예상한 연도와 달라요. 맞으면 직접 선택해주세요.`
+  return null
+}
+
+/** 중복 여부가 바뀐 경우에만 표시를 갱신하고, 새로 중복이 되면 선택을 해제한다. */
+function applyDuplicateCheck(draft: ExtractedScheduleDraft, schedules: ExistingSchedule[]): ExtractedScheduleDraft {
+  const isDuplicate = isDuplicateDraft(draft, schedules)
+  if (isDuplicate === (draft.duplicate?.isDuplicate ?? false)) return draft
+  return isDuplicate
+    ? { ...draft, isSelected: false, duplicate: { isDuplicate, reason: DUPLICATE_REASON } }
+    : { ...draft, duplicate: { isDuplicate } }
 }
 
 interface AiExtractionResultsProps {
@@ -40,105 +47,52 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
   const safeNoticeLink = toSafeExternalUrl(payload.link)
   const { user } = useAuth()
   const [drafts, setDrafts] = React.useState<ExtractedScheduleDraft[]>(results)
-  const [existingSchedules, setExistingSchedules] = React.useState<MinSchedule[]>([])
+  const [existingSchedules, setExistingSchedules] = React.useState<ExistingSchedule[]>([])
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const [isCheckingDups, setIsCheckingDups] = React.useState(true)
   const [allowDuplicate, setAllowDuplicate] = React.useState(false)
 
-  // Fetch recent schedules to check for duplicates
+  // 추출된 날짜 범위와 스트리머가 바뀔 때만 다시 조회하도록 문자열 키로 비교한다
+  const dateRange = getDraftDateRange(drafts)
+  const rangeStartKey = dateRange?.startKey ?? ""
+  const rangeEndKey = dateRange?.endKey ?? ""
+  const streamerIdsKey = [...new Set(drafts.flatMap(d => (d.streamerId ? [d.streamerId] : [])))].sort().join(",")
+
   React.useEffect(() => {
+    let isStale = false
     async function loadSchedules() {
-      // KST 오늘 자정부터 이후 일정 조회
-      const todayBounds = getKstDayBoundsIso(new Date())
-      const startDate = todayBounds ? new Date(todayBounds.startIso) : new Date()
-      const res = await getSchedules(startDate)
-      if (res.data) {
-        setExistingSchedules(res.data)
+      setIsCheckingDups(true)
+      try {
+        const res = await getSchedulesForDuplicateCheck(streamerIdsKey.split(",").filter(Boolean), rangeStartKey, rangeEndKey)
+        if (isStale) return
+        if (res.data) setExistingSchedules(res.data)
+        else toast.warning("기존 일정과의 중복을 확인하지 못했습니다.")
+      } catch (error) {
+        console.error("Error loading schedules for duplicate check:", error)
+        if (!isStale) toast.warning("기존 일정과의 중복을 확인하지 못했습니다.")
+      } finally {
+        if (!isStale) setIsCheckingDups(false)
       }
-      setIsCheckingDups(false)
     }
     loadSchedules()
-  }, [])
+    return () => {
+      isStale = true
+    }
+  }, [rangeStartKey, rangeEndKey, streamerIdsKey])
 
-  // Duplicate Check effect whenever drafts or existingSchedules change
+  // 기존 일정을 새로 불러오면 전체 후보의 중복 표시를 다시 계산한다 (개별 수정은 handleUpdateDraft에서 처리)
   React.useEffect(() => {
     if (isCheckingDups) return
-
-    setDrafts(prev => prev.map(draft => {
-      // If user has already handled it or manually checked, we could skip, but let's always warn
-      if (!draft.title || !draft.date) return draft
-
-      // Match logic: Same Streamer AND Same Date AND Same Time/isAllDay
-      const isDup = existingSchedules.some(s => {
-        if (s.streamer !== draft.streamerName) return false
-        
-        const sDateStr = getKstDateKey(s.start_time);
-        
-        if (sDateStr !== draft.date) return false;
-        
-        if (s.is_all_day === true && draft.isAllDay === true) return true;
-        
-        const sTimeStr = formatKstTime(s.start_time);
-        if (s.is_all_day === false && draft.isAllDay === false && sTimeStr === draft.startTime) return true;
-
-        return false
-      })
-
-      if (isDup && !draft.duplicate?.isDuplicate) {
-        return {
-          ...draft,
-          isSelected: false, // Auto-uncheck
-          duplicate: {
-            isDuplicate: true,
-            reason: "동일한 시간에 일정이 있어 자동 선택 해제되었습니다."
-          }
-        }
-      } else if (!isDup && draft.duplicate?.isDuplicate) {
-        // Clearance of duplicate if modified
-        return {
-          ...draft,
-          duplicate: { isDuplicate: false }
-        }
-      }
-
-      return draft
-    }))
-  }, [existingSchedules, isCheckingDups]) // Intentionally not including drafts deeply to avoid infinite loop. Just run once after load, or when explicit trigger.
-  // Wait, if I don't include drafts, it won't check when user edits. 
-  // Let's implement a manual duplicate check function or run it onChange.
-  // For safety, I'll export a checker function to use inside onChange.
-
-  const checkForDuplicates = (draft: ExtractedScheduleDraft, schedules: MinSchedule[]) => {
-    if (!draft.title || !draft.date) return { isDuplicate: false }
-    const isDup = schedules.some(s => {
-      if (s.streamer !== draft.streamerName) return false
-      
-      const sDateStr = getKstDateKey(s.start_time);
-      
-      if (sDateStr !== draft.date) return false;
-      
-      if (s.is_all_day === true && draft.isAllDay === true) return true;
-      
-      const sTimeStr = formatKstTime(s.start_time);
-      if (s.is_all_day === false && draft.isAllDay === false && sTimeStr === draft.startTime) return true;
-
-      return false;
-    })
-    return { isDuplicate: isDup, reason: isDup ? "동일한 시간에 일정이 있어 자동 선택 해제되었습니다." : null }
-  }
+    setDrafts(prev => prev.map(draft => applyDuplicateCheck(draft, existingSchedules)))
+  }, [existingSchedules, isCheckingDups])
 
   const handleUpdateDraft = (id: string, updates: Partial<ExtractedScheduleDraft>) => {
     setDrafts(prev => prev.map(d => {
       if (d.id !== id) return d
       const updated = { ...d, ...updates }
-      
-      // Auto duplicate check on edit
-      const dupRes = checkForDuplicates(updated, existingSchedules)
-      if (dupRes.isDuplicate !== updated.duplicate?.isDuplicate) {
-        updated.duplicate = dupRes
-        if (dupRes.isDuplicate) updated.isSelected = false
-      }
-      return updated
+      // 사용자가 날짜를 직접 고쳤으면 연도 확인 안내는 더 필요 없다
+      if (updates.date !== undefined) updated.dateNote = undefined
+      return applyDuplicateCheck(updated, existingSchedules)
     }))
   }
 
@@ -180,33 +134,39 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
       return
     }
 
+    const badTime = selected.find(d => !toStartTimeIso(d))
+    if (badTime) {
+      toast.warning(`"${badTime.title}" 일정의 날짜 또는 시간이 올바르지 않습니다.`)
+      return
+    }
+
     setIsSubmitting(true)
     let successCount = 0
     let failCount = 0
 
     for (const draft of selected) {
-      const startTimeStr = draft.isAllDay 
-        ? `${draft.date}T00:00:00` 
-        : `${draft.date}T${draft.startTime || "00:00"}:00`
+      // 한 건이 실패해도 나머지 등록과 버튼 상태 복구가 이어지도록 건별로 처리한다
+      try {
+        const startTimeIso = toStartTimeIso(draft)
+        if (!startTimeIso) throw new Error("날짜 또는 시간이 올바르지 않습니다.")
 
-      const { error } = await createSchedule({
-        title: draft.title,
-        streamer: draft.streamerName!,
-        streamer_id: draft.streamerId!,
-        categories: draft.categories || [],
-        link: draft.noticeUrl,
-        start_time: new Date(startTimeStr).toISOString(),
-        end_time: null,
-        memo: draft.memo || "",
-        is_all_day: draft.isAllDay,
-        status: "scheduled"
-      }, "bulk")
-
-      if (error) {
+        const { error } = await createSchedule({
+          title: draft.title,
+          streamer: draft.streamerName!,
+          streamer_id: draft.streamerId!,
+          categories: draft.categories || [],
+          link: draft.noticeUrl,
+          start_time: startTimeIso,
+          end_time: null,
+          memo: draft.memo || "",
+          is_all_day: draft.isAllDay,
+          status: "scheduled"
+        }, "bulk")
+        if (error) throw new Error(error)
+        successCount++
+      } catch (error) {
         failCount++
         console.error("Error creating schedule:", error)
-      } else {
-        successCount++
       }
     }
 
@@ -238,7 +198,7 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
             {isCheckingDups && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
           </div>
           <Badge variant="outline" className="bg-background">
-            확인 필요 {drafts.filter(d => d.status === "needs_review" || d.status === "incomplete").length}개
+            확인 필요 {drafts.filter(d => d.status === "needs_review" || d.status === "incomplete" || d.dateNote).length}개
           </Badge>
         </div>
         <div className="text-xs text-muted-foreground flex flex-col gap-1">
@@ -278,10 +238,10 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
                       {draft.duplicate?.isDuplicate && (
                         <Badge variant="destructive" className="flex items-center gap-1 text-[10px] px-1.5"><Copy className="w-3 h-3" /> 중복 일정</Badge>
                       )}
-                      {!draft.duplicate?.isDuplicate && draft.status === "ready" && (
+                      {!draft.duplicate?.isDuplicate && draft.status === "ready" && !draft.dateNote && (
                         <Badge variant="default" className="bg-green-600 hover:bg-green-700 flex items-center gap-1 text-[10px] px-1.5"><CheckCircle2 className="w-3 h-3" /> 추출 완료</Badge>
                       )}
-                      {draft.status === "needs_review" && (
+                      {(draft.status === "needs_review" || (draft.status === "ready" && draft.dateNote)) && (
                          <Badge variant="secondary" className="flex items-center gap-1 text-orange-600 bg-orange-100 hover:bg-orange-200 dark:bg-orange-900/30 dark:text-orange-400 text-[10px] px-1.5"><AlertCircle className="w-3 h-3" /> 확인 필요</Badge>
                       )}
                       {draft.status === "incomplete" && (
@@ -352,6 +312,9 @@ export function AiExtractionResults({ results, payload, onBack, onComplete }: Ai
                              <Input type="time" className={`h-8 text-sm flex-1 ${!draft.startTime ? 'border-destructive ring-destructive/20 focus-visible:ring-destructive' : ''}`} value={draft.startTime || ""} onChange={(e) => handleUpdateDraft(draft.id, { startTime: e.target.value })} />
                            )}
                         </div>
+                        {draft.dateNote && (
+                          <p className="text-[11px] text-orange-600 dark:text-orange-400">{getDateNoteMessage(draft)}</p>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">
