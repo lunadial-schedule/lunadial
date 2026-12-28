@@ -99,13 +99,47 @@ describe("resolveExtractedDate (AI가 읽은 날짜 처리)", () => {
     assert.deepEqual(resolveExtractedDate({ month: "12", day: "20" }, "2027-01-15"), expected);
   });
 
-  it("이미지에 적힌 연도는 요일이나 오늘과의 거리와 관계없이 그대로 쓰고 표시하지 않는다", () => {
-    for (const year of [2023, 2025, 2026, 2027]) {
-      for (const weekday of [null, "금"]) {
-        assert.deepEqual(resolveExtractedDate({ year, month: 12, day: 20, weekday }, "2027-01-15"), {
-          date: `${year}-12-20`,
-        });
-      }
+  it("적힌 연도가 추정 연도와 같으면 표시하지 않는다", () => {
+    const cases = [
+      ["2027-01-15", 2026, 12, 20],
+      ["2026-06-15", 2026, 12, 20],
+      [DEC_31_2359, 2027, 1, 1],
+      [DEC_31_2359, 2026, 12, 31],
+      [JAN_01_0001, 2026, 12, 31],
+      [JAN_01_0001, 2027, 1, 1],
+    ];
+    for (const [today, year, month, day] of cases) {
+      const { date, dateNote } = resolveExtractedDate({ year, month, day }, today);
+      assert.equal(date, `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
+      assert.equal(dateNote, undefined, `${today} → ${date}`);
+    }
+  });
+
+  it("적힌 연도가 추정 연도와 다르면 날짜는 그대로 두고 확인 대상으로 표시한다", () => {
+    const cases = [
+      ["2027-01-15", { year: 2025, month: 12, day: 20 }, "2025-12-20"],
+      ["2027-01-15", { year: 2027, month: 12, day: 20 }, "2027-12-20"],
+      ["2027-01-15", { year: 2023, month: 12, day: 20 }, "2023-12-20"],
+      ["2026-06-15", { year: 2030, month: 6, day: 20 }, "2030-06-20"],
+      [DEC_31_2359, { year: 2026, month: 1, day: 1 }, "2026-01-01"],
+      [JAN_01_0001, { year: 2027, month: 12, day: 31 }, "2027-12-31"],
+      ["2026-06-15", { year: 2024, month: 2, day: 29 }, "2024-02-29"],
+    ];
+    for (const [today, raw, date] of cases) {
+      assert.deepEqual(resolveExtractedDate(raw, today), { date, dateNote: "year_far" }, `${today} → ${date}`);
+    }
+  });
+
+  it("연도가 적혀 있으면 요일은 판단에 쓰지 않는다", () => {
+    // 2025-12-20은 토요일, 2026-12-20은 일요일
+    for (const weekday of [null, "토", "일", "월"]) {
+      assert.deepEqual(resolveExtractedDate({ year: 2026, month: 12, day: 20, weekday }, "2027-01-15"), {
+        date: "2026-12-20",
+      });
+      assert.deepEqual(resolveExtractedDate({ year: 2025, month: 12, day: 20, weekday }, "2027-01-15"), {
+        date: "2025-12-20",
+        dateNote: "year_far",
+      });
     }
   });
 

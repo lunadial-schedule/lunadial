@@ -1,7 +1,10 @@
 import { findKstYearByWeekday, inferScheduleKstYear, parseKstDateKey } from "@/lib/kst-date";
 
-/** year_inferred: 이미지의 연도나 요일로 연도를 특정하지 못해 추정함 */
-export type ExtractedDateNote = "year_inferred";
+/**
+ * year_inferred: 이미지의 연도나 요일로 연도를 특정하지 못해 추정함
+ * year_far: 이미지에 적힌 연도가 추정 연도와 다름
+ */
+export type ExtractedDateNote = "year_inferred" | "year_far";
 
 export interface ExtractedDate {
   date: string | null; // "YYYY-MM-DD"
@@ -55,6 +58,7 @@ function toValidDateKey(year: number, month: number, day: number): string | null
 /**
  * AI가 읽은 연·월·일·요일을 저장 가능한 날짜로 바꾼다. 없는 날짜는 null로 비운다.
  * 연도는 이미지에 적힌 연도 → 요일이 맞는 연도 → 추정(확인 필요 표시) 순으로 정한다.
+ * 적힌 연도는 고치지 않고, 추정 연도와 다르면 확인 대상으로만 표시한다.
  * 날짜 정보가 하나도 없으면 추출한 날(오늘)로 본다.
  */
 export function resolveExtractedDate(raw: RawExtractedDate, todayKey: string): ExtractedDate {
@@ -64,14 +68,17 @@ export function resolveExtractedDate(raw: RawExtractedDate, todayKey: string): E
   const day = toInteger(raw.day);
   if (month === null || day === null) return { date: null };
 
+  const inferredYear = inferScheduleKstYear(month, day, todayKey);
   const shownYear = toInteger(raw.year);
-  if (shownYear !== null) return { date: toValidDateKey(shownYear, month, day) };
+  if (shownYear !== null) {
+    const shownDate = toValidDateKey(shownYear, month, day);
+    return shownDate && shownYear !== inferredYear ? { date: shownDate, dateNote: "year_far" } : { date: shownDate };
+  }
 
   const weekday = parseWeekday(raw.weekday);
   const matchedYear = weekday === null ? null : findKstYearByWeekday(month, day, weekday, todayKey);
   if (matchedYear !== null) return { date: toValidDateKey(matchedYear, month, day) };
 
-  const inferredYear = inferScheduleKstYear(month, day, todayKey);
   const date = inferredYear === null ? null : toValidDateKey(inferredYear, month, day);
   return date ? { date, dateNote: "year_inferred" } : { date: null };
 }

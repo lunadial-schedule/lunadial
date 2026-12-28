@@ -200,7 +200,7 @@ export async function extractScheduleFromImage(formData: FormData): Promise<{ da
 
       return {
         id: `ai-extracted-${Date.now()}-${index}`,
-        isSelected: status === "ready" && !dateNote, // 연도를 특정하지 못한 일정은 사용자가 확인하고 직접 선택하게 한다
+        isSelected: status === "ready" && !dateNote, // 연도를 추정했거나 적힌 연도가 예상과 다른 일정은 사용자가 확인하고 직접 선택하게 한다
         title: item.title || "방송 예정",
         streamerName: item.streamerName || streamers[0] || "",
         date: normalizedDate,
