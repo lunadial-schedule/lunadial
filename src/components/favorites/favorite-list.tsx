@@ -175,7 +175,7 @@ export function FavoriteList({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0 border border-border/50 rounded-lg overflow-hidden bg-background max-h-[800px] overflow-y-auto">
+      <div className="flex flex-col gap-0 border border-border/50 rounded-lg overflow-hidden bg-background">
         {displayedFavorites.map((fav) => {
           const streamer = fav.streamers
           const nextBroadcastInfo = formatNextBroadcast(fav.next_broadcast, nowMs)
