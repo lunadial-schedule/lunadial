@@ -28,6 +28,9 @@ import { ScheduleLiveSection } from "@/components/schedule-live-section"
 import { useLiveStatus } from "@/hooks/use-live-status"
 import { detectPlatform, getStreamerLiveUrl } from "@/lib/platform"
 import { toSafeExternalUrl } from "@/lib/safe-url"
+import { cn } from "@/lib/utils"
+import { getScheduleStreamerId } from "@/lib/favorite-heart"
+import { ScheduleFavoriteButton } from "@/components/favorites/schedule-favorite-button"
 
 import type { Schedule} from "@/app/actions/schedules";
 import { deleteSchedule, getScheduleById } from "@/app/actions/schedules"
@@ -62,6 +65,7 @@ export function ScheduleDetailDrawer({
 
   const drawerStreamer = (internalSchedule as any)?.streamers as
     | {
+        id?: string | null;
         platform?: string | null;
         image_url?: string | null;
         verified_mark?: boolean | null;
@@ -91,6 +95,10 @@ export function ScheduleDetailDrawer({
         : [],
     [drawerPlatform, drawerChannelId, drawerChannelHandle]
   );
+  const drawerStreamerId = getScheduleStreamerId({
+    streamer_id: internalSchedule?.streamer_id,
+    streamers: drawerStreamer,
+  });
   const { isChannelLive } = useLiveStatus(
     drawerLiveTargets,
     open && drawerLiveTargets.length > 0
@@ -185,6 +193,10 @@ export function ScheduleDetailDrawer({
 
   // 배포 직후 link 없이 캐시된 목록 데이터로 열린 경우, 상세 조회가 끝날 때까지 빈 칸 대신 자리표시를 보여준다
   const isLinkPending = internalSchedule.link === undefined;
+  // 상단 우측 버튼(40px씩, 간격 4px) 아래로 제목이 들어가지 않게 버튼 수만큼 비워 둔다
+  const headerActionsPaddingClass = drawerStreamerId ? "pr-32" : "pr-22";
+  // 모바일은 본문이 버튼 아래에서 시작하지만, sm 이상에서는 배지 줄이 버튼과 같은 높이에 놓인다
+  const badgeRowPaddingClass = drawerStreamerId ? "sm:pr-32" : "sm:pr-22";
   const safeLink = toSafeExternalUrl(internalSchedule.link);
   const linkDomain = safeLink ? new URL(safeLink).hostname : internalSchedule.link;
 
@@ -195,7 +207,7 @@ export function ScheduleDetailDrawer({
         showCloseButton={false}
         className="w-full sm:max-w-[500px] border-l p-0 flex flex-col min-h-[100dvh]"
       >
-        {/* 상단 우측 액션 버튼: 일정 공유(링크 복사) + 닫기 (각 40x40 터치 영역) */}
+        {/* 상단 우측 액션 버튼: 일정 공유(링크 복사) + 즐겨찾기 + 닫기 (각 40x40 터치 영역) */}
         <div className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-50 flex items-center gap-1">
           <button
             type="button"
@@ -206,6 +218,7 @@ export function ScheduleDetailDrawer({
           >
             <Share2 className="h-[18px] w-[18px]" />
           </button>
+          <ScheduleFavoriteButton streamerId={drawerStreamerId} enabled={open} />
           <SheetClose asChild>
             <button
               type="button"
@@ -228,7 +241,7 @@ export function ScheduleDetailDrawer({
           <SheetHeader className="text-left pb-6 border-b border-border/60 shrink-0">
             <SheetDescription className="sr-only">일정 상세내용</SheetDescription>
             
-            <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div className={cn("flex flex-wrap items-center gap-2 mb-3", badgeRowPaddingClass)}>
               {categoryInfos.map(info => (
                 <Badge key={info.id} variant="default" className="text-[11px] px-2 h-[22px] rounded-md border-0" style={{ backgroundColor: info.color.replace('bg-', '') }}>
                   {info.label}
@@ -238,7 +251,7 @@ export function ScheduleDetailDrawer({
               {internalSchedule.status === "canceled" && <Badge variant="secondary" className="text-[11px] px-2 h-[22px] rounded-md bg-zinc-500 text-white border-0">취소됨</Badge>}
             </div>
             
-            <SheetTitle className="text-[22px] sm:text-[24px] font-bold leading-[1.3] tracking-tight text-foreground pr-22 whitespace-pre-wrap break-words">
+            <SheetTitle className={cn("text-[22px] sm:text-[24px] font-bold leading-[1.3] tracking-tight text-foreground whitespace-pre-wrap break-words", headerActionsPaddingClass)}>
               {internalSchedule.title}
             </SheetTitle>
             

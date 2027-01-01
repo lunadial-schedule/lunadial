@@ -192,21 +192,31 @@ export function TodayScheduleCard({
     return () => clearTimeout(timer)
   }, [])
 
-  // 즐겨찾기: user.id 변경 시에만 1회 조회 (auth 중복 호출 방지)
+  // 즐겨찾기: user.id가 바뀔 때와 즐겨찾기가 바뀔 때만 조회 (auth 중복 호출 방지)
   const userId = user?.id;
   React.useEffect(() => {
     if (!userId) {
       setFavoriteStreamerIds([]);
       return;
     }
-    
-    // 매 요청마다 타이머 이름이 고유하게 생성 (중복 방지)
-    const timerLabel = `Dashboard_Favorite_IDs_Fetch_${Math.random().toString(36).slice(2, 7)}`;
-    console.time(timerLabel);
-    getFavoriteStreamerIdsByUserId(userId).then(ids => {
-      setFavoriteStreamerIds(ids);
-      console.timeEnd(timerLabel);
-    }).catch(() => {});
+
+    let isStale = false;
+    const loadFavoriteIds = () => {
+      // 매 요청마다 타이머 이름이 고유하게 생성 (중복 방지)
+      const timerLabel = `Dashboard_Favorite_IDs_Fetch_${Math.random().toString(36).slice(2, 7)}`;
+      console.time(timerLabel);
+      getFavoriteStreamerIdsByUserId(userId).then(ids => {
+        if (!isStale) setFavoriteStreamerIds(ids);
+        console.timeEnd(timerLabel);
+      }).catch(() => {});
+    };
+    loadFavoriteIds();
+    // 일정 상세의 하트로 즐겨찾기를 바꾸면 "즐겨찾기만 보기" 필터도 바로 따라가게 한다
+    window.addEventListener("favoritesUpdated", loadFavoriteIds);
+    return () => {
+      isStale = true;
+      window.removeEventListener("favoritesUpdated", loadFavoriteIds);
+    };
   }, [userId]);
 
   React.useEffect(() => {

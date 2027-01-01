@@ -5,21 +5,21 @@
  */
 
 import * as React from "react"
-import { Heart } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import { addFavorite, removeFavorite } from "@/app/actions/favorites"
 import { toast } from "sonner"
-import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
+import { getFavoriteHeartLabel } from "@/lib/favorite-heart"
+import { FavoriteHeartButton, type FavoriteHeartVariant } from "./favorite-heart-button"
 
 interface FavoriteButtonProps {
   streamerId: string
   initialFavorited: boolean
   className?: string
+  variant?: FavoriteHeartVariant
   onFavoriteChange?: (isFavorited: boolean) => void
 }
 
-export function FavoriteButton({ streamerId, initialFavorited, className, onFavoriteChange }: FavoriteButtonProps) {
+export function FavoriteButton({ streamerId, initialFavorited, className, variant, onFavoriteChange }: FavoriteButtonProps) {
   const [isFavorited, setIsFavorited] = React.useState(initialFavorited)
   const [isLoading, setIsLoading] = React.useState(false)
   const router = useRouter()
@@ -71,20 +71,13 @@ export function FavoriteButton({ streamerId, initialFavorited, className, onFavo
   }
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className={cn(
-        "h-8 w-8 shrink-0 rounded-full transition-colors",
-        isFavorited ? "text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" : "text-muted-foreground hover:text-foreground",
-        className
-      )}
+    <FavoriteHeartButton
+      isFavorited={isFavorited}
+      label={getFavoriteHeartLabel("ready", isFavorited)}
       onClick={toggleFavorite}
       disabled={isLoading}
-      title={isFavorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-    >
-      <Heart className={cn("h-4 w-4", isFavorited && "fill-current")} />
-      <span className="sr-only">즐겨찾기</span>
-    </Button>
+      variant={variant}
+      className={className}
+    />
   )
 }
