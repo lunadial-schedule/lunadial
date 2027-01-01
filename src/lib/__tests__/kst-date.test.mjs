@@ -14,6 +14,7 @@ import {
   formatKstTime,
   formatKstWeekdayLong,
   formatKstYearMonth,
+  formatKstYearMonthDayKorean,
   getKstDateKey,
   getKstDayBoundsIso,
   getKstMonthGrid,
@@ -64,6 +65,24 @@ describe("kst-date (런타임 TZ 독립 KST 변환 및 포맷)", () => {
     assert.equal(formatKstShortDate("2026-03-24T06:36:52.196+00:00"), "3/24");
   });
 
+  it("일간 제목은 연도를 포함해 같은 월·일의 다른 해를 구분한다", () => {
+    assert.equal(formatKstYearMonthDayKorean("2026-01-01"), "2026년 1월 1일");
+    assert.equal(formatKstYearMonthDayKorean("2027-01-01"), "2027년 1월 1일");
+    assert.notEqual(
+      formatKstYearMonthDayKorean("2026-01-01"),
+      formatKstYearMonthDayKorean("2027-01-01")
+    );
+    assert.equal(formatKstYearMonthDayKorean("2027-12-31"), "2027년 12월 31일");
+  });
+
+  it("업데이트 로그 시작 시각은 기록 시각과 같은 연도 포함 형식(yyyy-MM-dd HH:mm)으로 KST 기준 표시한다", () => {
+    // 2027-01-03 22:00 KST
+    assert.equal(formatKstDateTime("2027-01-03T13:00:00Z"), "2027-01-03 22:00");
+    // 연말 경계: UTC로는 2026년이지만 KST로는 2027-01-01 00:30
+    assert.equal(formatKstDateTime("2026-12-31T15:30:00Z"), "2027-01-01 00:30");
+    assert.equal(formatKstDateTime("2026-12-30T01:02:00Z"), "2026-12-30 10:02");
+  });
+
   it("월말/연말 자정 경계(2026-12-31T15:30:00Z = 2027-01-01 00:30 KST)와 월간 달력 그리드를 정확히 계산한다", () => {
     const yearBoundaryIso = "2026-12-31T15:30:00Z";
 
@@ -71,6 +90,9 @@ describe("kst-date (런타임 TZ 독립 KST 변환 및 포맷)", () => {
     assert.equal(getKstMonthKey(yearBoundaryIso), "2027-01");
     assert.equal(formatKstYearMonth(yearBoundaryIso), "2027년 1월");
     assert.equal(formatKstMonthDayKorean(yearBoundaryIso), "1월 1일");
+    assert.equal(formatKstYearMonthDayKorean(yearBoundaryIso), "2027년 1월 1일");
+    // 연말 UTC 시각(2026-12-31 14:59:59Z)은 아직 KST 2026-12-31 23:59
+    assert.equal(formatKstYearMonthDayKorean("2026-12-31T14:59:59Z"), "2026년 12월 31일");
     assert.equal(formatKstDotMonthDayWithWeekday(yearBoundaryIso), "01.01 (금)");
 
     // 2026년 12월: 12/1 화요일(startPadding=2) + 31일 = 33 <= 35 -> 5주(35칸)
@@ -137,6 +159,7 @@ describe("kst-date (런타임 TZ 독립 KST 변환 및 포맷)", () => {
       assert.equal(formatKstMonthDayTime(bad), "");
       assert.equal(formatKstTime(bad), "");
       assert.equal(formatKstKoreanDateTime(bad), "");
+      assert.equal(formatKstYearMonthDayKorean(bad), "");
       assert.equal(getKstDayBoundsIso(bad), null);
       assert.deepEqual(getKstMonthGrid(bad), []);
       assert.equal(isSameKstDay(bad, "2026-12-20"), false);

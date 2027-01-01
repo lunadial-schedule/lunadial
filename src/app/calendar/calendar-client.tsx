@@ -13,7 +13,7 @@ import {
   addKstDays,
   addKstMonths,
   formatKstDotMonthDayWithWeekday,
-  formatKstMonthDayKorean,
+  formatKstYearMonthDayKorean,
   formatKstTime,
   formatKstYearMonth,
   getKstDateKey,
@@ -395,13 +395,21 @@ export function CalendarClient({
       {/* Main Calendar Area */}
       <Card className="flex-1 w-full lg:w-auto border-border/50 flex flex-col min-w-0 bg-card overflow-hidden rounded-none border-x-0 lg:border-x lg:rounded-xl">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b px-3 py-2.5 md:px-4 md:py-3 gap-2 bg-muted/5 shrink-0">
-          <div className="flex items-center gap-3 md:gap-4 w-full sm:w-auto">
-            <h2 className="text-[26px] md:text-[30px] font-bold tracking-tight shrink-0 whitespace-nowrap flex items-center gap-1 md:gap-2">
+          <div className={cn(
+            "flex items-center md:gap-4 w-full sm:w-auto",
+            initialView === 'month' ? "gap-3" : "gap-2 sm:gap-3"
+          )}>
+            {/* 일간 제목은 연도까지 포함해 월간보다 길어서, 390px에서도 이동 버튼과 한 줄에 들어가도록 모바일 글자 크기를 줄인다. */}
+            <h2 className={cn(
+              "md:text-[30px] font-bold tracking-tight shrink-0 whitespace-nowrap flex items-center gap-1 md:gap-2",
+              initialView === 'month' ? "text-[26px]" : "text-[22px]"
+            )}>
+              {/* 날짜가 바뀌어도 이동 버튼 위치가 흔들리지 않도록 가장 긴 제목 기준 최소 폭을 둔다. */}
               <div className={cn(
                 "tabular-nums text-left",
-                initialView === 'month' ? "w-[150px] md:w-[175px]" : "w-[120px] md:w-[140px]"
+                initialView === 'month' ? "w-[150px] md:w-[175px]" : "min-w-[180px] md:min-w-[245px]"
               )}>
-                {initialView === 'month' ? formatKstYearMonth(initialDateKey) : formatKstMonthDayKorean(initialDateKey)}
+                {initialView === 'month' ? formatKstYearMonth(initialDateKey) : formatKstYearMonthDayKorean(initialDateKey)}
               </div>
             </h2>
             <div className="flex items-center bg-muted/50 rounded-full p-0.5">
