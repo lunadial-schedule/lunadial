@@ -9,7 +9,7 @@
  */
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { formatKstDateTime, formatKstMonthDayTime } from "@/lib/kst-date";
+import { formatKstDateTime } from "@/lib/kst-date";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import type { ScheduleUpdateLog } from "@/app/actions/logs";
@@ -108,7 +108,7 @@ export function UpdateLogList({ initialLogs, isAdminView = false }: Props) {
                 </div>
                 <div className="text-xs text-muted-foreground flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 sm:gap-0 whitespace-nowrap shrink-0 pt-0.5">
                   <span>{formatKstDateTime(log.logged_at)}</span>
-                  <span className="opacity-70 sm:mt-0.5">시작: {formatKstMonthDayTime(log.start_at_snapshot)}</span>
+                  <span className="opacity-70 sm:mt-0.5">시작: {formatKstDateTime(log.start_at_snapshot)}</span>
                 </div>
               </div>
               

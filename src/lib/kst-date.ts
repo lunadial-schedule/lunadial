@@ -367,6 +367,13 @@ export function formatKstMonthDayKorean(input: DateInput): string {
   return `${parts.month}월 ${parts.day}일`;
 }
 
+/** KST "yyyy년 M월 d일" (예: "2027년 1월 1일") */
+export function formatKstYearMonthDayKorean(input: DateInput): string {
+  const parts = getKstParts(input);
+  if (!parts) return "";
+  return `${parts.year}년 ${parts.month}월 ${parts.day}일`;
+}
+
 /** KST "yyyy년 MM월 dd일 HH:mm" (예: "2026년 03월 24일 15:36") */
 export function formatKstKoreanDateTime(input: DateInput): string {
   const parts = getKstParts(input);
