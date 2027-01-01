@@ -11,13 +11,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath, unstable_cache } from "next/cache";
 
 import { getServerUser } from "@/lib/auth/server-user";
+import { getKstDateKey, getKstDayBoundsIso } from "@/lib/kst-date";
+import { pickNextBroadcasts, type NextBroadcastCandidate } from "@/lib/next-broadcast";
 
 /**
  * [주의] 캐시 내부에선 cookies() 접근이 불가능하므로, 검증된 userId를 주입받아
  * Admin Client로 안전하게 조회한 후 결과를 캐싱합니다.
  */
 const getCachedMyFavoritesData = unstable_cache(
-  async (userId: string) => {
+  // todayKey는 캐시 키에 들어가, 자정이 지나면 전날 기준으로 고른 다음 방송을 재사용하지 않게 한다
+  async (userId: string, todayKey: string) => {
     
     // 매 요청마다 타이머 이름이 고유하게 생성 (중복 방지)
     const queryTimer = `Favorites_List_Query_${userId}_${Math.random().toString(36).slice(2, 7)}`;
@@ -60,24 +63,40 @@ const getCachedMyFavoritesData = unstable_cache(
     console.time(nextSchTimer);
     const streamerIds = data.map(f => (f.streamers as any)?.id).filter(Boolean);
 
-    const { data: schedules } = await supabase
-      .from("streamer_next_schedules")
-      .select("id, streamer_id, start_time, is_all_day")
-      .in("streamer_id", streamerIds);
+    // 뷰는 start_time >= now()만 돌려주는데 종일 일정은 KST 00:00으로 저장되므로,
+    // 오늘 종일 일정은 오늘 00:00이 지나면 뷰에서 빠진다. 그래서 오늘 종일 일정을 따로 조회해 합친다.
+    const todayBounds = getKstDayBoundsIso(todayKey);
+    const [{ data: upcomingSchedules }, { data: todayAllDaySchedules }] = await Promise.all([
+      supabase
+        .from("streamer_next_schedules")
+        .select("id, streamer_id, start_time, is_all_day")
+        .in("streamer_id", streamerIds),
+      todayBounds
+        ? supabase
+            .from("schedules")
+            .select("id, streamer_id, start_time, is_all_day")
+            .eq("is_deleted", false)
+            .eq("is_all_day", true)
+            .in("streamer_id", streamerIds)
+            .gte("start_time", todayBounds.startIso)
+            .lte("start_time", todayBounds.endIso)
+        : Promise.resolve({ data: [] }),
+    ]);
     console.timeEnd(nextSchTimer);
 
     const mergeTimer = `Favorites_Merge_Time_${userId}_${Math.random().toString(36).slice(2, 7)}`;
     console.time(mergeTimer);
-    const nextBroadcastsByStreamer = (schedules || []).reduce((acc: any, sch: any) => {
-      acc[sch.streamer_id] = sch;
-      return acc;
-    }, {});
+    const candidates: NextBroadcastCandidate[] = [
+      ...((upcomingSchedules ?? []) as NextBroadcastCandidate[]),
+      ...((todayAllDaySchedules ?? []) as NextBroadcastCandidate[]),
+    ];
+    const nextBroadcastsByStreamer = pickNextBroadcasts(candidates, Date.now());
 
     const mergedData = data.map(f => {
       const sId = (f.streamers as any)?.id;
       return {
         ...f,
-        next_broadcast: sId && nextBroadcastsByStreamer[sId] ? nextBroadcastsByStreamer[sId] : null
+        next_broadcast: (sId && nextBroadcastsByStreamer.get(sId)) || null
       };
     });
     console.timeEnd(mergeTimer);
@@ -103,7 +122,7 @@ export async function getMyFavorites() {
   }
 
   try {
-    const mergedData = await getCachedMyFavoritesData(user.id);
+    const mergedData = await getCachedMyFavoritesData(user.id, getKstDateKey(Date.now()));
     console.timeEnd(totalTimer);
     return { data: mergedData, error: null };
   } catch (err: any) {

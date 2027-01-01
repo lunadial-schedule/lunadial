@@ -15,46 +15,8 @@ import { detectPlatform, getStreamerLiveUrl } from "@/lib/platform"
 import { FavoriteButton } from "./favorite-button"
 import { Loader2, Clock } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  addKstDays,
-  formatKstShortDate,
-  formatKstTime,
-  getKstDateKey,
-  parseDateInputMs,
-} from "@/lib/kst-date"
-
-function formatNextBroadcast(schedule: any, nowMs: number) {
-  if (!schedule) return "예정 없음";
-  const startMs = parseDateInputMs(schedule.start_time);
-  const startKey = getKstDateKey(schedule.start_time);
-  if (startMs === null || !startKey) return "예정 없음";
-
-  const todayKey = getKstDateKey(nowMs);
-  const tomorrowKey = addKstDays(todayKey, 1);
-
-  if (schedule.is_all_day) {
-    if (startKey === todayKey) return "오늘 종일";
-    if (startKey === tomorrowKey) return "내일 종일";
-    return `${formatKstShortDate(schedule.start_time)} 종일`;
-  }
-
-  const timeStr = formatKstTime(schedule.start_time);
-  if (startKey === todayKey) {
-    const diffMs = startMs - nowMs;
-    const diffH = Math.trunc(diffMs / 3_600_000);
-    const diffM = Math.trunc(diffMs / 60_000);
-    let relative = "";
-    if (diffH > 0) relative = ` · ${diffH}시간 후`;
-    else if (diffM >= 0) relative = ` · ${diffM}분 후`;
-    else relative = ` · 진행중`;
-    
-    return `오늘 ${timeStr}${relative}`;
-  }
-  if (startKey === tomorrowKey) {
-    return `내일 ${timeStr}`;
-  }
-  return `${formatKstShortDate(schedule.start_time)} ${timeStr}`;
-}
+import { parseDateInputMs } from "@/lib/kst-date"
+import { formatNextBroadcast, NO_NEXT_BROADCAST_LABEL } from "@/lib/next-broadcast"
 
 import type { PlatformFilterValue } from "@/components/ui/platform-filter-chips"
 
@@ -217,7 +179,7 @@ export function FavoriteList({
         {displayedFavorites.map((fav) => {
           const streamer = fav.streamers
           const nextBroadcastInfo = formatNextBroadcast(fav.next_broadcast, nowMs)
-          const hasSchedule = !!fav.next_broadcast
+          const hasSchedule = nextBroadcastInfo !== NO_NEXT_BROADCAST_LABEL
           
           return (
             <div 
